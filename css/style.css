@@ -2538,11 +2538,22 @@ body.touch .codex .el-grid .et b { font-size: 10px; }
 .stk.got { opacity: 0.8; }
 .stk.got .ic { color: var(--acc); }
 .stk.next { opacity: 0.9; }
-.stk.next.ol { --olc: rgba(255, 255, 255, 0.35); }
 /* daily gift inside the Quests tab */
 .gift-panel .gift-body { display: flex; flex-direction: column; gap: 10px; }
-.gift-panel.ready { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--acc) 60%, transparent); }
-.gift-panel.ready.ol { --olc: color-mix(in srgb, var(--acc) 60%, transparent); }
+/* a cut-corner outline drawn as one ring, so the diagonals are exactly as thick as the edges:
+   --c is the corner cut, --bw the line width, --olc the colour */
+.gift-panel.ready::before, .gift-panel .stk::before {
+  --k: calc(var(--bw) * 0.4142);
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3; background: var(--olc);
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c), var(--c) 0,
+    calc(var(--c) + var(--k)) var(--bw), var(--bw) calc(var(--c) + var(--k)), var(--bw) calc(100% - var(--bw)),
+    calc(100% - var(--c) - var(--k)) calc(100% - var(--bw)), calc(100% - var(--bw)) calc(100% - var(--c) - var(--k)),
+    calc(100% - var(--bw)) var(--bw), calc(var(--c) + var(--k)) var(--bw));
+}
+.gift-panel.ready { position: relative; --c: 16px; --bw: 2px; --olc: color-mix(in srgb, var(--acc) 65%, transparent); }
+.gift-panel .stk { position: relative; --c: 6px; --bw: 1.5px; --olc: rgba(255, 255, 255, 0.14); }
+.gift-panel .stk.now { --olc: var(--acc); box-shadow: none; }
+.gift-panel .stk.next { --olc: rgba(255, 255, 255, 0.4); }
 .gift-note { margin-right: auto; font-weight: 700; font-size: 11px; color: var(--muted); }
 body.portrait .gift-note { font-size: 10px; max-width: 46%; }
 .gift-act { display: flex; gap: 8px; justify-content: flex-end; align-items: center; min-height: 34px; }

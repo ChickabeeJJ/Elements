@@ -1145,9 +1145,9 @@ const UI = (() => {
     const g = Meta.streakState();
     const cells = g.table.map((n, i) => {
       const d = i + 1, got = g.ready ? d < g.day : d <= g.day, now = g.ready && d === g.day, next = !g.ready && d === g.day % 7 + 1;
-      return `<div class="stk ol${got ? ' got' : ''}${now ? ' now' : ''}${next ? ' next' : ''}"><small>DAY ${d}</small>${got ? ic('check') : ic('gem', 'gem')}<b>${n}</b></div>`;
+      return `<div class="stk${got ? ' got' : ''}${now ? ' now' : ''}${next ? ' next' : ''}"><small>DAY ${d}</small>${got ? ic('check') : ic('gem', 'gem')}<b>${n}</b></div>`;
     }).join('');
-    const gift = `<div class="card panel gift-panel${g.ready ? ' ready ol' : ''}" data-part="gift">
+    const gift = `<div class="card panel gift-panel${g.ready ? ' ready' : ''}" data-part="gift">
         <div class="panel-head"><h4>${ic('gift')}DAILY GIFT</h4><small>${g.ready ? `DAY ${g.day} OF 7 · READY` : `NEXT GIFT IN ${until(Date.now() + g.left)}`}</small></div>
         <div class="gift-body"><div class="stk-row">${cells}</div>
         <div class="gift-act">${g.ready
