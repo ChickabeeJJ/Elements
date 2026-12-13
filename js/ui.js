@@ -87,7 +87,7 @@ const UI = (() => {
     $('homeLoadout').innerHTML = `<span class="lbl">YOUR ELEMENTS${Save.trial ? ` · <em class="trial-lbl">+ ${NAME(Save.trial)} TRIAL</em>` : ''}</span><div class="row">${(Save.trial ? [Save.trial] : []).concat(Save.loadout()).slice(0, 3).map(id => hex(id)).join('')}<button class="btn small" id="homeChange"><b>CHANGE</b></button></div>`;
     $('homeChange').onclick = () => { Sfx.ensure(); Sfx.click(); openLoadout(); };
     refreshUser();
-    setTimeout(() => { if (current === 'home' && !modalOpen() && !maybeSeasonSummary(maybeStreak)) maybeStreak(); }, 400);
+    setTimeout(() => { if (current === 'home' && !modalOpen() && !maybeEventIntro()) maybeSeasonSummary(); }, 400);
   }
 
   /* -------------------------------------------------------- banner ad */
@@ -428,8 +428,6 @@ const UI = (() => {
   function startWinter(i) {
     if (!Meta.winterLive()) { toast('WINTERFEST HAS ENDED'); return; }
     const tutorial = i === 0 && !Save.data.winter.tutDone;
-    // first time into the event: its intro cinematic plays, then the guided how-to begins
-    if (tutorial && !Save.data.intros.winterfest) { playEventIntro('winterfest', () => startWinter(i)); return; }
     lastStart = { mode: 'event', i };
     closeModal(); show(null);
     Game.start({ mode: 'event', i, tutorial });
@@ -462,9 +460,9 @@ const UI = (() => {
       ],
     },
   };
-  function playEventIntro(key, then) {
+  function playEventIntro(key, then, seenKey = key) {
     const I = EVENT_INTROS[key];
-    const finish = () => { Save.data.intros[key] = true; Save.save(); then && then(); };
+    const finish = () => { Save.data.intros[seenKey] = true; Save.save(); then && then(); };
     if (!I || matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return; }
     closeModal();
     for (const id of ['home', 'map', 'codex', 'forge', 'hub']) $(id).classList.add('hidden');
@@ -1144,7 +1142,20 @@ const UI = (() => {
   function questsTab() {
     const d = Meta.dailyState();
     const claimed = d.list.filter(q => q.claimed).length;
+    const g = Meta.streakState();
+    const cells = g.table.map((n, i) => {
+      const d = i + 1, got = g.ready ? d < g.day : d <= g.day, now = g.ready && d === g.day, next = !g.ready && d === g.day % 7 + 1;
+      return `<div class="stk ol${got ? ' got' : ''}${now ? ' now' : ''}${next ? ' next' : ''}"><small>DAY ${d}</small>${got ? ic('check') : ic('gem', 'gem')}<b>${n}</b></div>`;
+    }).join('');
+    const gift = `<div class="card panel gift-panel${g.ready ? ' ready ol' : ''}" data-part="gift">
+        <div class="panel-head"><h4>${ic('gift')}DAILY GIFT</h4><small>${g.ready ? `DAY ${g.day} OF 7 · READY` : `NEXT GIFT IN ${until(Date.now() + g.left)}`}</small></div>
+        <div class="gift-body"><div class="stk-row">${cells}</div>
+        <div class="gift-act">${g.ready
+          ? `<span class="gift-note">A gift every day you play · missing a day never resets it</span><button class="btn small claim" id="gfOk">${gemRw(g.gems)}<b>COLLECT</b></button>${Platform.rewardedAvailable ? `<button class="btn small claim rw-offer" id="gfAd">${adTag()}<b>COLLECT ×2</b></button>` : ''}`
+          : `<span class="gift-done">${ic('check')}<b>COLLECTED</b><small>Come back tomorrow · missing a day never resets it</small></span>`}</div></div>
+      </div>`;
     return `<div class="hub-grid quests-tab">
+      ${gift}
       <div class="card panel">
         <div class="panel-head"><h4>${ic('scroll')}DAILY QUESTS</h4><small>NEW QUESTS IN ${until(Date.now() + d.left)}</small></div>
         <div class="quest-list" data-part="dq">${d.list.map(q => questRow(q, gemRw(q.gems), `data-dq="${q.i}"`, d.canReroll && Platform.rewardedAvailable && !q.done && !q.claimed)).join('')}</div>
@@ -1244,6 +1255,13 @@ const UI = (() => {
       Save.data.essence += n; Save.save();
       Sfx.unlock(); toast(`YOU GOT ${n * 2} GEMS`); softRefreshHub();
     }); });
+    const giftDone = n => { Sfx.unlock(); toast(`YOU GOT ${n} GEMS`); softRefreshHub(); refreshRail(); };
+    on('#gfOk', () => { const g = Meta.takeStreak(); if (g) giftDone(g.gems); });
+    on('#gfAd', b => { Sfx.click(); b.disabled = true; Platform.rewarded(ok => {
+      if (!ok) { b.disabled = false; toast('AD UNAVAILABLE'); return; }
+      const g = Meta.takeStreak(); if (!g) return;
+      Save.data.essence += g.gems; Save.save(); giftDone(g.gems * 2);
+    }); });
     on('#dqBonus', () => { const n = Meta.claimBonus(); if (n) { Sfx.unlock(); toast(`YOU GOT ${n} GEMS`); softRefreshHub(); } });
     on('#rkPlay', () => { Sfx.click(); openArena(); });
     on('#wfPlay', () => { Sfx.click(); mapMode = 'event'; openMap(); Game.idleScene(WINTER_REALM); });
@@ -1299,24 +1317,14 @@ const UI = (() => {
     return `<span class="season-chip ol">${ic('trophy')}SEASON ${S.n}<i></i>ENDS IN <b data-until="${S.end}">${Meta.fmtLeft(S.end - Date.now())}</b></span>`;
   }
   // a season ended since the last visit: a short summary with the reward
-  // daily login gift: shown once a day on the main menu, with an optional ad to double it
-  function maybeStreak() {
-    if (!Save.data.tutorialDone || current !== 'home' || modalOpen()) return false;
-    const g = Meta.takeStreak();
-    if (!g) return false;
-    const cells = g.table.map((n, i) => `<div class="stk ol${i + 1 < g.day ? ' got' : i + 1 === g.day ? ' now' : ''}"><small>DAY ${i + 1}</small>${ic('gem', 'gem')}<b>${n}</b></div>`).join('');
-    modal(`<h2>DAILY GIFT</h2><p class="sub">DAY ${g.day} OF 7 · MISSING A DAY NEVER RESETS IT</p>
-      <div class="stk-row">${cells}</div>
-      <div class="actions"><button class="btn${Platform.rewardedAvailable ? '' : ' primary'}" id="stkOk"><b>COLLECT ${g.gems}</b></button>${Platform.rewardedAvailable ? adBtn('stkAd', `COLLECT ${g.gems * 2}`, ' primary') : ''}</div>`, sh => {
-      Icons.hydrate(sh);
-      const done = () => { closeModal(); document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); }); };
-      sh.querySelector('#stkOk').onclick = () => { Sfx.pickup(); toast(`YOU GOT ${g.gems} GEMS`); done(); };
-      const ad = sh.querySelector('#stkAd');
-      if (ad) ad.onclick = () => { Sfx.click(); ad.disabled = true; Platform.rewarded(ok => {
-        if (ok) { Save.data.essence += g.gems; Save.save(); Sfx.unlock(); toast(`YOU GOT ${g.gems * 2} GEMS`); done(); }
-        else { ad.disabled = false; toast('AD UNAVAILABLE'); }
-      }); };
-    }, 'streak');
+  // Winterfest's cinematic plays the first time the player reaches the main menu while the event
+  // is live, once per year's event (never mid-game, never again until next December)
+  const introKey = () => 'winterfest' + new Date().getFullYear();
+  function maybeEventIntro() {
+    const I = Save.data.intros;
+    if (I.winterfest === true) { I[introKey()] = true; delete I.winterfest; Save.save(); }   // seen this year under the old trigger
+    if (!Save.data.tutorialDone || !Meta.winterLive() || I[introKey()] || current !== 'home' || modalOpen()) return false;
+    playEventIntro('winterfest', () => { Game.idleScene(0); show('home'); }, introKey());
     return true;
   }
   function maybeSeasonSummary(then) {

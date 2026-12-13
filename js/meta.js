@@ -368,6 +368,13 @@ const Meta = (() => {
     return { day: s.n, gems, table: STREAK_GEMS };
   }
 
+  // the gift waiting today (shown in the Quests tab; nothing is forced on the player)
+  function streakState() {
+    const s = Save.data.streak, t = today(), ready = s.last !== t;
+    const day = ready ? (s.n % 7) + 1 : Math.max(1, s.n);
+    return { ready, day, gems: STREAK_GEMS[day - 1], table: STREAK_GEMS, left: (t + 1) * DAY - Date.now() };
+  }
+
   function dailyState() {
     const d = syncDaily();
     return {
@@ -380,7 +387,7 @@ const Meta = (() => {
   function claimable() {
     const d = dailyState(), e = eventState();
     return {
-      daily: d.list.filter(q => q.done && !q.claimed).length + (d.bonusReady ? 1 : 0),
+      daily: d.list.filter(q => q.done && !q.claimed).length + (d.bonusReady ? 1 : 0) + (streakState().ready ? 1 : 0),
       event: e ? e.quests.filter(q => q.done && !q.claimed).length + (e.ev.kind === 'element' && !e.owned && e.tokens >= e.price ? 1 : 0) : 0,
     };
   }
@@ -392,7 +399,7 @@ const Meta = (() => {
 
   return {
     TIERS, EVENTS, tierOf, makeRival, findMatch, recordDuel, seasonOf, syncSeason, takeSeasonSummary,
-    track, claimDaily, claimBonus, dailyState, rerollDaily, takeStreak, eventState, claimEvent, buyEventElement, buyEventCosmetic, buyCache, elementEvent, liveEvent,
+    track, claimDaily, claimBonus, dailyState, rerollDaily, takeStreak, streakState, eventState, claimEvent, buyEventElement, buyEventCosmetic, buyCache, elementEvent, liveEvent,
     winterLive: () => { const e = liveEvent(); return !!(e && e.kind === 'winterfest'); },
     claimable, fmtLeft, onNotify: cb => listeners.push(cb), questText,
   };
