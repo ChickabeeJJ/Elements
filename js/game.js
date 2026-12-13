@@ -3015,7 +3015,7 @@ const Game = (() => {
       }
       for (const p of g.list) {
         p.t += dt; p.born += dt;
-        p.x = p.isl.x + p.ox; p.y = p.isl.top - 22 + Math.sin(p.t * 2.4) * 5;
+        p.x = p.isl.x + p.ox; p.y = p.isl.top - 70 + Math.sin(p.t * 2.4) * 5;   // chest height: walking into one grabs it
         if (p.born > 0.3 && player && player.alive && dist(player.chest().x, player.chest().y, p.x, p.y) < 62) {
           p.dead = true; g.got++;
           fx.burst(p.x, p.y, p.col, 26, 340); fx.burst(p.x, p.y, p.rib, 14, 260); fx.ring(p.x, p.y, '#ffffff', 80, 0.4, 6);
