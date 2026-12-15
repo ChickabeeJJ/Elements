@@ -77,6 +77,8 @@ const Sfx = (() => {
     steel: () => { tone(1200, 0.18, 'triangle', 0.08, 0.6); noise(0.15, 0.2, 3500, 'bandpass', 3); },
     venom: () => { noise(0.25, 0.2, 900, 'bandpass', 2, 0, 0.5); tone(220, 0.15, 'sine', 0.06, 1.4); },
     arcane: () => { tone(1046, 0.25, 'sine', 0.08, 1.5); tone(1568, 0.2, 'sine', 0.05, 1.3, 0.05); },
+    candy: () => { tone(rand(700, 900), 0.1, 'sine', 0.09, 1.8); tone(rand(1100, 1300), 0.1, 'sine', 0.06, 1.5, 0.05); },
+    ink: () => { noise(0.22, 0.24, 520, 'lowpass', 1.6, 0, 0.6); tone(140, 0.2, 'sine', 0.12, 0.7); },
     none: () => noise(0.12, 0.2, 1500, 'bandpass', 2),
   };
   const voice = el => (elemTone[el] || elemTone.none)();

@@ -85,6 +85,22 @@ const REALMS = [
     ambient: 'glimmer', tint: '#fff3b0', glowTop: true, decor: 'citadel',
     boss: { name: 'Solaris Ascendant', title: 'The Final Radiance' },
   },
+  {
+    id: 'sugar', name: 'Sugarcrest', element: 'candy',
+    sky: ['#6f5bc4', '#e78fc6', '#ffe1ea'], sun: '#fff4f8', sunPos: [0.3, 0.22], showSun: true, sunAlpha: 0.6, softGlow: true,
+    hills: ['#f2a6cf', '#d07fb4', '#9d5b95'], fog: '#ffd3e8',
+    top: '#fff0f7', topDark: '#ff9ecf', rock: '#c98a62', rockDark: '#8f5a3b',
+    ambient: 'sprinkle', tint: '#ff9ecf', decor: 'candy',
+    boss: { name: 'Queen Gumdrop', title: 'Tyrant of Sugarcrest' },
+  },
+  {
+    id: 'inkwell', name: 'The Inkwell', element: 'ink',
+    sky: ['#07081a', '#171a42', '#343a78'], sun: '#e9ecff', sunPos: [0.72, 0.22],
+    hills: ['#262a5c', '#181b3d', '#0e1026'], fog: '#4b55a8',
+    top: '#ece5d2', topDark: '#b8ad90', rock: '#23264f', rockDark: '#14163a',
+    ambient: 'inkdrop', tint: '#7b8bff', decor: 'ink',
+    boss: { name: 'The Unwritten', title: 'Author of the Last Page' },
+  },
 ];
 // the first seven realms keep the difficulty curve they launched with
 const CLASSIC_STAGES = 56;
@@ -207,6 +223,8 @@ const STAGE_EASE = {
 // whole chapters that played far harder than intended: lower difficulty, softer and fewer foes, a lighter boss
 const CHAPTER_EASE = {
   9: { d: -0.14, hp: 0.78, dmg: 0.78, foes: -1, boss: 0.8 },   // Radiant Citadel (chapter 10)
+  10: { d: -0.16, hp: 0.8, dmg: 0.8, foes: -1, boss: 0.82 },   // Sugarcrest (chapter 11): a small step up from the Citadel
+  11: { d: -0.17, hp: 0.82, dmg: 0.82, foes: -1, boss: 0.86 },  // The Inkwell (chapter 12): the finale
 };
 
 /* Campaign stage: deterministic arena + list of waves. */

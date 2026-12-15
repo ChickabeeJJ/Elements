@@ -72,6 +72,7 @@ const UI = (() => {
   }
 
   function refreshHome() {
+    markNewNotes();
     Meta.syncSeason();
     applyAccentTheme();
     const [r, s] = Save.nextStage();
@@ -1485,6 +1486,11 @@ const UI = (() => {
     const rows = [['sfx', 'SOUND'], ['music', 'MUSIC'], ['shake', 'SCREEN SHAKE'], ['numbers', 'DAMAGE NUMBERS']];
     modal(`
       <h2>SETTINGS</h2>
+      <button class="cl-btn${Save.data.seenLog === CHANGELOG_LATEST ? '' : ' fresh'}" id="setLog" aria-label="What's new: patch notes">
+        <span class="cl-glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z" fill="currentColor" opacity=".9"/><path d="M15 3v4h4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/><path d="M9 11h7M9 14.5h7M9 18h4" stroke="rgba(0,0,0,.45)" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+        <span class="cl-txt"><b>WHAT'S NEW</b><small>v${CHANGELOG_LATEST} · ${CHANGELOG[0].title.toUpperCase()}</small></span>
+        <span class="cl-new">NEW</span><span class="cl-go">${ic('back')}</span>
+      </button>
       <div class="toggles">${rows.map(([k, label]) => `<button class="toggle${st[k] ? ' on' : ''}" data-k="${k}">${label}<span class="sw"></span></button>`).join('')}</div>
       ${document.body.classList.contains('touch') ? '' : `<div class="keys">
         <span><kbd>${key('KeyA')}</kbd><kbd>${key('KeyD')}</kbd></span><span>Move, <kbd>${key('KeyS')}</kbd> to drop through</span>
@@ -1496,6 +1502,7 @@ const UI = (() => {
       </div>`}
       ${Platform.hasSdk ? '<button class="link-btn" id="setPrivacy">Privacy &amp; Terms</button>' : ''}
       <div class="actions"><button class="btn primary" id="setBack"><b>${fromPause ? 'BACK' : 'DONE'}</b></button><button class="btn danger" id="setReset"><b>RESET</b></button></div>`, s => {
+      s.querySelector('#setLog').onclick = () => { Sfx.click(); openChangelog(fromPause); };
       const pv = s.querySelector('#setPrivacy');
       if (pv) pv.onclick = () => { Sfx.click(); openPrivacy(fromPause); };   // only on CrazyGames (SDK present)
       s.querySelectorAll('.toggle').forEach(t => t.onclick = () => {
@@ -2147,6 +2154,33 @@ const UI = (() => {
     const panel = document.querySelector('.home-panel');
     const w = current === 'home' && innerWidth > 600 && !document.body.classList.contains('portrait') ? panel.getBoundingClientRect().width : 0;
     Game.setShift(w * 0.5);
+  }
+
+  // patch notes: a cinematic title, then every update as a card on a timeline, newest first
+  const CL_TAGS = { elements: 'NEW ELEMENTS', event: 'EVENT', arena: 'ARENA', ui: 'INTERFACE', combat: 'COMBAT', shop: 'SHOP', launch: 'LAUNCH' };
+  // a small dot on the menu's settings button until the latest patch notes have been read
+  function markNewNotes() { document.querySelectorAll('[data-open="settings"]').forEach(b => b.classList.toggle('has-new', Save.data.seenLog !== CHANGELOG_LATEST)); }
+  function openChangelog(fromPause) {
+    const fresh = Save.data.seenLog !== CHANGELOG_LATEST;
+    const day = d => { const [y, m, dd] = d.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase(); };
+    modal(`
+      <header class="cl-head">
+        <span class="cl-kicker">ELEMENT RAG · PATCH NOTES</span>
+        <h2 class="cl-title"><span>WHAT'S NEW</span></h2>
+        <span class="cl-ver">VERSION ${CHANGELOG_LATEST}</span>
+      </header>
+      <div class="cl-list">
+        ${CHANGELOG.map((u, i) => `<article class="cl-card${i === 0 ? ' latest' : ''}" style="--i:${Math.min(i, 8)}">
+          <div class="cl-meta"><span class="cl-v">v${u.v}</span><span class="cl-date">${day(u.date)}</span>${i === 0 && fresh ? '<span class="cl-badge">NEW</span>' : i === 0 ? '<span class="cl-badge cur">CURRENT</span>' : ''}</div>
+          <h3>${u.title.toUpperCase()}<small>${CL_TAGS[u.tag] || ''}</small></h3>
+          <ul>${u.items.map(t => `<li>${t}</li>`).join('')}</ul>
+        </article>`).join('')}
+      </div>
+      <div class="actions"><button class="btn primary" id="clBack"><b>BACK</b></button></div>`, s => {
+      s.querySelector('#clBack').onclick = () => { Sfx.click(); openSettings(fromPause); };
+    }, 'changelog wide');
+    if (fresh) { Save.data.seenLog = CHANGELOG_LATEST; Save.save(); }
+    markNewNotes();
   }
 
   function openPrivacy(fromPause) {

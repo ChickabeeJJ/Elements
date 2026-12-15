@@ -459,6 +459,36 @@ const ELEMENTS = [
         dur: 4.5, dps: 26 },
     ],
   },
+  {
+    id: 'candy', name: 'Candy', color: '#ff9ecf', deep: '#2fc4b2', price: 1400,
+    blurb: 'Bouncy gumball volleys, a sugar-rush charge and a storm of sprinkles that never lets up.',
+    moves: [
+      { slot: 'main', id: 'gumball', name: 'Gumball Shot', type: 'ranged', icon: 'gumball', kind: 'projectile', pose: 'cast',
+        desc: 'Lob two glossy gumballs in a tight arc. They hit hard for their size.', cd: 0.42, windup: 0.05, active: 0.05, recover: 0.13,
+        count: 2, spread: 0.12, speed: 1020, grav: 760, radius: 11, dmg: 7, knock: 300, lift: 0.3, life: 1.4, style: 'gumball' },
+      { slot: 'p1', id: 'sugar_rush', name: 'Sugar Rush', type: 'power', icon: 'sugarrush', kind: 'dash', pose: 'dash',
+        desc: 'A hyper charge you cannot be hit out of. Bowls through every foe in your path.', cd: 4.5, windup: 0.03, active: 0.24, recover: 0.1,
+        speed: 1550, dmg: 15, knock: 560, lift: 0.55, invuln: true },
+      { slot: 'p2', id: 'sprinkle_storm', name: 'Sprinkle Storm', type: 'power', icon: 'sprinkles', kind: 'rain', pose: 'raise',
+        desc: 'A cloud of hard candy sprinkles pours down around your aim.', cd: 9, windup: 0.2, active: 0.1, recover: 0.2,
+        n: 22, spread: 240, speed: 420, grav: 1300, radius: 8, dmg: 5, knock: 180, lift: 0.15, life: 2.2, style: 'sprinkle' },
+    ],
+  },
+  {
+    id: 'ink', name: 'Ink', color: '#7b8bff', deep: '#1a1d4a', price: 1600,
+    blurb: 'Arcing ink blots that splash and slow, a brush-stroke dash and pools of ink that leave foes confused.',
+    moves: [
+      { slot: 'main', id: 'ink_blot', name: 'Ink Blot', type: 'ranged', icon: 'inkblot', kind: 'projectile', pose: 'cast',
+        desc: 'A heavy blot of ink that splashes on impact and slows whatever it stains.', cd: 0.5, windup: 0.06, active: 0.05, recover: 0.14,
+        speed: 900, grav: 620, radius: 14, dmg: 10, knock: 300, lift: 0.25, life: 1.6, chill: 1.2, explode: { r: 80, dmg: 5, knock: 220 }, style: 'ink' },
+      { slot: 'p1', id: 'brush_stroke', name: 'Brush Stroke', type: 'power', icon: 'brushstroke', kind: 'dash', pose: 'dash',
+        desc: 'Sweep across the arena in one bold stroke, cutting through every foe you pass.', cd: 4, windup: 0.03, active: 0.2, recover: 0.1,
+        speed: 1750, dmg: 15, knock: 420, lift: 0.4, style: 'ink' },
+      { slot: 'p2', id: 'ink_pool', name: 'Ink Pool', type: 'power', icon: 'inkpool', kind: 'zone', pose: 'raise',
+        desc: 'Spill a swirling pool of ink at your aim. Foes inside take damage and stumble around confused.', cd: 9, windup: 0.2, active: 0.1, recover: 0.2,
+        range: 620, zone: { r: 160, dur: 3.2, dps: 10, style: 'ink', fx: { confuse: 1.4, chill: 1 } } },
+    ],
+  },
 ];
 
 /* Event-exclusive elements: earned with event tokens while their event is live
@@ -535,6 +565,8 @@ const AFFINITY = {
   crystal:   { weak: ['earth', 'midas', 'echo'], resist: ['crystal', 'light', 'frost'] },
   sand:      { weak: ['water', 'wind'], resist: ['sand', 'fire', 'lightning'] },
   light:     { weak: ['void', 'shadow'], resist: ['light', 'arcane', 'fire'] },
+  candy:     { weak: ['water', 'fire'], resist: ['candy', 'rubber', 'venom'] },
+  ink:       { weak: ['light', 'water'], resist: ['ink', 'shadow', 'void'] },
 };
 /* element combos: set a foe up with one element, then hit it with the partner.
    a: element(s) that apply the setup status; b: element that cashes it in. */
@@ -593,6 +625,8 @@ const COMBOS = [
     desc: 'Confused or terrified foes never see the claw coming: Shadow deals +60%.', when: (st, el) => el === 'shadow' && (st.confuse > 0 || st.fear > 0) },
   { id: 'goldrush', name: 'Gold Rush', a: ['crystal', 'light', 'joker'], b: 'midas', mul: 1.5,
     desc: 'Glinting or dazzled foes are worth their weight in gold: Midas deals +50%.', when: (st, el) => el === 'midas' && (st.glint > 0 || st.dazzle > 0) },
+  { id: 'smudge', name: 'Smudge', a: ['ink', 'water'], b: 'candy', mul: 1.5,
+    desc: 'Foes slowed by Ink or soaked by Tide are sticky targets: Candy deals +50%.', when: (st, el) => el === 'candy' && (st.chill > 0 || st.soak > 0) },
   { id: 'paradox', name: 'Paradox', a: ['echo', 'gadget', 'tempo'], b: 'time', mul: 1.5,
     desc: 'Stunned foes are stuck between moments: Chrono deals +50%.', when: (st, el) => el === 'time' && st.shock > 0 },
   { id: 'exploit', name: 'Exploit', a: ['glitch'], b: 'gadget', mul: 1.5,
@@ -655,6 +689,8 @@ const ICON_PATHS = {
   puppet: '<path d="M5 2.5v6M12 2.5v4.5M19 2.5v6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M4 8.5h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="10.5" r="2.3" fill="currentColor"/><path d="M12 12.8v5M12 14l-4-3.5M12 14l4-3.5M12 17.8l-2.5 3.7M12 17.8l2.5 3.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   gadget: '<path d="M12 3.5 14 4l.6 2.1 2 1 2-.9 1.4 1.4-.9 2 1 2 2.1.6v2l-2.1.6-1 2 .9 2-1.4 1.4-2-.9-2 1-.6 2.1h-2l-.6-2.1-2-1-2 .9-1.4-1.4.9-2-1-2L2 14v-2l2.1-.6 1-2-.9-2 1.4-1.4 2 .9 2-1L10 4z" fill="currentColor"/><circle cx="12" cy="13" r="3.2" fill="rgba(0,0,0,.35)"/>',
   glitch: '<path d="M3 3h8v4H7v4H3z" fill="currentColor"/><path d="M13 3h8v8h-4V7h-4z" fill="currentColor" opacity=".7"/><path d="M3 13h4v4h4v4H3z" fill="currentColor" opacity=".7"/><path d="M15 13h6v8h-8v-4h2z" fill="currentColor"/><path d="M1 11.5h9M14 11.5h9" stroke="currentColor" stroke-width="1.6"/>',
+  candy: '<path d="M7.6 12a4.4 4.4 0 1 0 8.8 0a4.4 4.4 0 1 0-8.8 0z" fill="currentColor"/><path d="M7.7 11 2.5 7.5v9l5.2-3.5M16.3 11l5.2-3.5v9L16.3 13" fill="currentColor" opacity=".75"/><path d="M10 9.2c1.6 1 2.4 3.4 1.6 5.6M13 9c1.2 1.4 1.4 3.6.4 5.4" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="1.3" stroke-linecap="round"/>',
+  ink: '<path d="M12 2.2 17 9c1.6 2.2 1.2 5-.6 6.6L12 21.8l-4.4-6.2C5.8 14 5.4 11.2 7 9z" fill="currentColor"/><circle cx="12" cy="11.4" r="1.9" fill="rgba(0,0,0,.4)"/><path d="M12 13.3v6" stroke="rgba(0,0,0,.4)" stroke-width="1.3"/><circle cx="19.5" cy="19" r="1.6" fill="currentColor"/><circle cx="4.6" cy="18.2" r="1.1" fill="currentColor"/>',
   none: '<path d="M7 10.5V7a1.5 1.5 0 0 1 3 0v3M10 10V5.5a1.5 1.5 0 0 1 3 0V10M13 10V6.5a1.5 1.5 0 0 1 3 0v5M7 10.5a1.5 1.5 0 0 0-3 0V13a7 7 0 0 0 7 7h1a6 6 0 0 0 6-6v-2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 };
 

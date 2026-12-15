@@ -1,0 +1,75 @@
+'use strict';
+/* =========================================================================
+   Patch notes shown from Settings → WHAT'S NEW. Newest first. Bump the top
+   entry's `v` with each update: players who have not opened it yet see a
+   NEW dot on the button (Save.data.seenLog holds the last version viewed).
+   ========================================================================= */
+const CHANGELOG = [
+  { v: '2.4', date: '2026-12-15', title: 'Ink & Candy', tag: 'elements', items: [
+    'Two new elements: <b>Candy</b> (gumball volleys, Sugar Rush, Sprinkle Storm) and <b>Ink</b> (splashing Ink Blots, Brush Stroke, confusing Ink Pools).',
+    'Two new chapters: <b>11 Sugarcrest</b>, a pastel candyland ruled by Queen Gumdrop, and the finale <b>12 The Inkwell</b>, a night drawn in ink. The campaign now has 96 stages.',
+    'New combo, <b>Smudge</b>: foes slowed by Ink or soaked by Tide take +50% from Candy.',
+    'This patch notes screen, with every update so far.',
+  ] },
+  { v: '2.3', date: '2026-12-13', title: 'Gifts, Not Popups', tag: 'event', items: [
+    'The daily gift now lives in the Quests tab instead of popping up when you log in. Collect it, or watch an ad for double.',
+    'The Winterfest cinematic plays once, the first time you reach the menu during the event.',
+    'Winterfest presents float at chest height, so walking into one grabs it.',
+  ] },
+  { v: '2.2', date: '2026-11-24', title: 'Fight Night', tag: 'arena', items: [
+    'Arena matches open with a 3-2-1-FIGHT countdown. Nobody can attack during the intro any more.',
+  ] },
+  { v: '2.1', date: '2026-11-22', title: 'Pocket Edition', tag: 'ui', items: [
+    'A new portrait layout for phones, with the live scene between the title and a thumb-reach menu.',
+    'Redesigned end screens: the main action first and largest, optional rewards second.',
+    'Result screens fit short desktop windows.',
+  ] },
+  { v: '2.0', date: '2026-11-18', title: 'Waves & Wonders', tag: 'combat', items: [
+    'Cinematic attack effects across the roster, a Tide wave that really breaks and curls, a redesigned Prism Wall and Crimson\'s blood blade.',
+    'A Winterfest intro cinematic, and a painted Winterfest night with its lit tree.',
+    'Daily gift: missing a day never resets your progress.',
+    'Floating islands sit higher, so there is room to fight beneath them.',
+  ] },
+  { v: '1.9', date: '2026-11-14', title: 'The Shop', tag: 'shop', items: [
+    'The Shop opens: one-run items like the Focus Crystal, Swift Boots and Health Tonic, plus colours and hats.',
+    'Revive once per run, and double gems on wins.',
+    'The Radiant Citadel gets its painted castle and a living sand dune.',
+    'No more melee stun-locks from foes; music plays on the menus.',
+  ] },
+  { v: '1.8', date: '2026-11-12', title: 'Winterfest', tag: 'event', items: [
+    'The Winterfest event: its own chapter, festive foes and hats. Stages 11-20 open on December 15.',
+    'Two new chapters: <b>9 Sunscorch Dunes</b> and <b>10 Radiant Citadel</b>.',
+    'Ranked Arena seasons.',
+  ] },
+  { v: '1.7', date: '2026-11-11', title: 'First Impressions', tag: 'ui', items: [
+    'An animated ELEMENT RAG title card.',
+    'New players go straight into the tutorial.',
+  ] },
+  { v: '1.6', date: '2026-11-06', title: 'Full Launch', tag: 'elements', items: [
+    'Try any locked element for one run by watching an ad.',
+    'Square-pixel burn effects, and bosses no longer regenerate health.',
+    'Campaign progress syncs with your CrazyGames account.',
+  ] },
+  { v: '1.5', date: '2026-11-01', title: 'Arena & Events', tag: 'arena', items: [
+    'The Arena: best-of-three duels against player-like rivals, with trophies and a live top-10 leaderboard.',
+    'Daily quests, monthly events and the event-exclusive <b>Glitch</b> element from the Error event.',
+    'Slime\'s Bounce Pad redesigned.',
+  ] },
+  { v: '1.4', date: '2026-10-31', title: 'The Big Roster', tag: 'elements', items: [
+    'Twenty new elements, including <b>Tempo</b> with its rhythm-game Encore, <b>Slime</b>, <b>Shadow</b>, <b>Midas</b> and <b>Chrono</b>.',
+    'Chapter 8, <b>Crystal Caverns</b>.',
+    'Every element now has its own combo partner.',
+  ] },
+  { v: '1.3', date: '2026-10-28', title: 'Element Rag', tag: 'ui', items: [
+    'Elementfall becomes <b>Element Rag</b>, with a new minimalist look.',
+    'The soundtrack, Weight of the Horizon.',
+    'Upgrades: recovery, impact and scavenger.',
+    'Tide\'s bubble volley, Thorn\'s vine swing and smoother combat animation.',
+  ] },
+  { v: '1.0', date: '2026-10-26', title: 'Launch', tag: 'launch', items: [
+    'An elemental ragdoll brawler: a 56-stage campaign, Endless mode and a tutorial.',
+    'Twelve elements to buy with gems, element combos and the legendary <b>Dragon</b>.',
+    'Blocky floating islands across seven realms.',
+  ] },
+];
+const CHANGELOG_LATEST = CHANGELOG[0].v;
