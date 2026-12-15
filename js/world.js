@@ -242,6 +242,71 @@ function flatPine(g, x, base, h, col, snow) {
   }
 }
 
+// The Inkwell's painted night sky
+const INKWELL_IMG = new Image();
+INKWELL_IMG.decoding = 'async';
+INKWELL_IMG.onload = () => { if (typeof Backdrop !== 'undefined') Backdrop.invalidate(); };
+INKWELL_IMG.src = 'assets/img/inkwell.webp';
+
+// --- Sugarcrest sweets (drawn once into the cached backdrop) ---
+function lollipop(g, x, foot, h, lean, r, [c1, c2], bow) {
+  g.save(); g.translate(x, foot); g.rotate(lean);
+  // the stick: off-white paper with a shaded side
+  g.fillStyle = '#f7efe9'; g.beginPath(); g.roundRect(-4, -h, 8, h, 3); g.fill();
+  g.fillStyle = 'rgba(120,70,110,0.18)'; g.fillRect(1.5, -h, 2.5, h);
+  const cy = -h;
+  // the sweet: a base colour, a thick pale spiral, a darker rim and one glossy highlight
+  g.fillStyle = c1; g.beginPath(); g.arc(0, cy, r, 0, TAU); g.fill();
+  g.save(); g.beginPath(); g.arc(0, cy, r - 1, 0, TAU); g.clip();
+  g.strokeStyle = 'rgba(255,250,252,0.92)'; g.lineWidth = r * 0.24; g.lineCap = 'round';
+  g.beginPath(); for (let k = 0; k <= 60; k++) { const u = k / 60, a = u * TAU * 2.6, d = u * r * 1.02; k ? g.lineTo(Math.cos(a) * d, cy + Math.sin(a) * d) : g.moveTo(0, cy); } g.stroke();
+  const sh = g.createLinearGradient(-r, cy - r, r, cy + r); sh.addColorStop(0.45, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(90,30,80,0.22)');
+  g.fillStyle = sh; g.fillRect(-r, cy - r, r * 2, r * 2);
+  g.restore();
+  g.strokeStyle = mixHex(c1, '#5a2050', 0.25); g.lineWidth = 2.5; g.beginPath(); g.arc(0, cy, r - 1, 0, TAU); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.ellipse(-r * 0.42, cy - r * 0.46, r * 0.24, r * 0.12, -0.7, 0, TAU); g.fill();
+  if (bow) {   // a ribbon tied under the sweet
+    const by = cy + r + 6;
+    g.fillStyle = bow;
+    g.beginPath(); g.moveTo(0, by); g.quadraticCurveTo(-16, by - 10, -15, by + 6); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(0, by); g.quadraticCurveTo(16, by - 10, 15, by + 6); g.closePath(); g.fill();
+    g.fillRect(-1.5, by, 3, 12); g.beginPath(); g.arc(0, by, 3.2, 0, TAU); g.fill();
+  }
+  g.restore();
+}
+// a candy cane: the bent stick is stroked white on its own canvas, then the red stripes are painted
+// on with source-atop so they follow the curve exactly and never spill past its edge
+function candyCane(g, x, foot, h, lean, s, dir) {
+  const lw = 15 * s, R = 22 * s, pad = lw, cw = Math.ceil(R * 2 + pad * 2 + 4), ch = Math.ceil(h + R + pad * 2);
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+  const c = cv.getContext('2d'), bx = pad + 2, top = pad + R;
+  c.lineCap = 'round'; c.lineWidth = lw; c.strokeStyle = '#fff7fa';
+  c.beginPath(); c.moveTo(bx, ch); c.lineTo(bx, top); c.arc(bx + R, top, R, Math.PI, 0); c.lineTo(bx + R * 2, top + R * 0.7); c.stroke();
+  c.globalCompositeOperation = 'source-atop';
+  c.save(); c.rotate(-0.55);
+  for (let y = -cw * 2; y < ch * 1.5; y += 26 * s) {
+    c.fillStyle = '#ff4f7e'; c.fillRect(-cw * 2, y, cw * 6, 9 * s);
+    c.fillStyle = 'rgba(255,79,126,0.55)'; c.fillRect(-cw * 2, y + 14 * s, cw * 6, 3 * s);
+  }
+  c.restore();
+  // round shading: a darker band down the right side of the stick and under the hook
+  const sh = c.createLinearGradient(bx - lw / 2, 0, bx + lw / 2, 0);
+  sh.addColorStop(0, 'rgba(255,255,255,0.35)'); sh.addColorStop(0.35, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(110,30,70,0.25)');
+  c.fillStyle = sh; c.fillRect(bx - lw / 2, top, lw, ch);
+  g.save(); g.translate(x, foot); g.rotate(lean); g.scale(dir, 1);
+  g.drawImage(cv, -bx, -ch);
+  g.restore();
+}
+function gumdrop(g, x, base, r, col) {
+  g.fillStyle = col;
+  g.beginPath(); g.moveTo(x - r, base); g.bezierCurveTo(x - r, base - r * 1.5, x + r, base - r * 1.5, x + r, base); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(90,30,80,0.18)';
+  g.beginPath(); g.moveTo(x + r * 0.2, base); g.bezierCurveTo(x + r * 0.5, base - r * 1.05, x + r, base - r * 0.6, x + r, base); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.75)';
+  for (let k = 0; k < 5; k++) { const a = k * 1.3; g.fillRect(x + Math.cos(a) * r * 0.55 - 1, base - r * 0.55 + Math.sin(a * 1.7) * r * 0.3, 2, 2); }
+  g.beginPath(); g.ellipse(x - r * 0.35, base - r * 0.8, r * 0.22, r * 0.12, -0.6, 0, TAU); g.fill();
+}
+
 const DECOR = {
   // Sugarcrest: soft dusk pastels, round friendly shapes only. Cotton-candy clouds in the sky,
   // lollipops and striped canes standing along the far ridge in an even rhythm, sized up toward the centre.
@@ -260,77 +325,32 @@ const DECOR = {
       }
     },
     far(g, realm, x0, x1, y0, y1, ridgeY) {
-      const cols = ['#ff7fb8', '#ffd36e', '#7fe3d4', '#b79bff'];
+      // a gentle rhythm of sweets along the far ridge: lollipops, striped canes and gumdrop clusters,
+      // each a little different in size and lean, all growing a touch toward the middle of the arena
+      const rng = mulberry32(2611), pal = [['#ff7fb8', '#ffd1e6'], ['#ffc85a', '#fff0c4'], ['#6fdccb', '#d9fff8'], ['#b28cff', '#ece2ff'], ['#ff8a6b', '#ffe0d6']];
+      const order = ['L', 'C', 'L', 'G', 'L', 'C', 'G', 'L'];
       let n = 0;
-      for (let x = x0 + 70; x < x1; x += 150) {
-        const mid = 1 - Math.min(1, Math.abs(x - W / 2) / (W * 0.6)), foot = ridgeY(1, x) + 12, h = 120 + mid * 110;
-        if (n % 3 === 1) {
-          // a striped candy cane
-          g.lineCap = 'round'; g.lineWidth = 14;
-          const hook = () => { g.beginPath(); g.moveTo(x, foot); g.lineTo(x, foot - h + 26); g.arc(x + 22, foot - h + 26, 22, Math.PI, 0); };
-          g.strokeStyle = '#fff4f8'; hook(); g.stroke();
-          g.strokeStyle = '#ff6f9c'; g.setLineDash([12, 12]); hook(); g.stroke(); g.setLineDash([]);
-        } else {
-          // a lollipop: stick, then a swirled disc
-          g.fillStyle = '#fff4f8'; g.fillRect(x - 3.5, foot - h, 7, h);
-          const r = 34 + mid * 22, cy = foot - h, c1 = cols[n % cols.length];
-          g.fillStyle = c1; g.beginPath(); g.arc(x, cy, r, 0, TAU); g.fill();
-          g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 5; g.lineCap = 'round';
-          g.beginPath(); for (let k = 0; k <= 40; k++) { const u = k / 40, a = u * TAU * 2.2, d = u * r * 0.86; k ? g.lineTo(x + Math.cos(a) * d, cy + Math.sin(a) * d) : g.moveTo(x, cy); } g.stroke();
-          g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.ellipse(x - r * 0.4, cy - r * 0.45, r * 0.22, r * 0.12, -0.6, 0, TAU); g.fill();
-        }
+      for (let x = x0 + 40 + rng() * 40; x < x1 + 40; x += 118 + rng() * 54) {
+        const mid = 1 - Math.min(1, Math.abs(x - W / 2) / (W * 0.62)), vary = 0.84 + rng() * 0.3;
+        const foot = ridgeY(1, x) + 14, h = (118 + mid * 96) * vary, lean = (rng() - 0.5) * 0.12;
+        const kind = order[n % order.length], c = pal[Math.floor(rng() * pal.length)];
+        if (kind === 'C') candyCane(g, x, foot, h * 0.92, lean, vary, rng() < 0.5 ? 1 : -1);
+        else if (kind === 'G') { for (let k = 0; k < 3; k++) gumdrop(g, x + (k - 1) * 30 * vary + (rng() - 0.5) * 8, ridgeY(1, x) + 3 - k % 2 * 5, (17 + rng() * 9) * vary, pal[Math.floor(rng() * pal.length)][0]); }
+        else lollipop(g, x, foot, h, lean, (30 + mid * 18) * vary, c, rng() < 0.45 ? pal[Math.floor(rng() * pal.length)][0] : null);
         n++;
       }
     },
   },
-  // The Inkwell: a night drawn in ink. A pale brush-painted moon, horizontal ink washes for clouds,
-  // and one focal silhouette: a giant ink bottle with a quill, on the far ridge under the moon.
+  // The Inkwell: a painted ink-wash night (assets/img/inkwell.webp) that stands in for the whole
+  // sky and ridges, cover-fitted to the view. Until it loads the realm's own gradient and ridges show.
   ink: {
-    sky(g, realm, x0, x1, y0, y1) {
-      const mx = W * realm.sunPos[0], my = H * realm.sunPos[1];
-      const gl = g.createRadialGradient(mx, my, 0, mx, my, 260);
-      gl.addColorStop(0, 'rgba(200,210,255,0.35)'); gl.addColorStop(1, 'rgba(200,210,255,0)');
-      g.fillStyle = gl; g.fillRect(mx - 260, my - 260, 520, 520);
-      g.fillStyle = '#e9ecff'; g.beginPath(); g.arc(mx, my, 52, 0, TAU); g.fill();
-      g.fillStyle = 'rgba(52,58,120,0.35)';
-      g.beginPath(); g.arc(mx - 14, my - 10, 12, 0, TAU); g.fill(); g.beginPath(); g.arc(mx + 18, my + 14, 8, 0, TAU); g.fill();
-      // dry-brush cloud washes
-      const rng = mulberry32(8080);
-      g.lineCap = 'round';
-      for (let i = 0; i < 9; i++) {
-        const y = H * (0.12 + rng() * 0.3), xs = lerp(x0, x1, rng()), len = 220 + rng() * 300;
-        for (let k = 0; k < 4; k++) {
-          g.strokeStyle = `rgba(${k % 2 ? '90,100,190' : '20,22,58'},${0.22 - k * 0.04})`; g.lineWidth = 14 - k * 3;
-          g.beginPath(); g.moveTo(xs, y + k * 5); g.quadraticCurveTo(xs + len * 0.5, y - 8 + k * 4, xs + len, y + 3 + k * 6); g.stroke();
-        }
-      }
-    },
-    far(g, realm, x0, x1, y0, y1, ridgeY) {
-      const cx = W * 0.5, foot = ridgeY(1, cx) + 16, bw = 230, bh = 210;
-      const body = '#1b1e48', rim = 'rgba(160,172,255,0.55)';
-      // the bottle: a rounded body, shoulders, a neck and a lip, with moonlit rims on the right
-      g.fillStyle = body;
-      g.beginPath(); g.roundRect(cx - bw / 2, foot - bh, bw, bh, 28); g.fill();
-      g.beginPath(); g.moveTo(cx - bw / 2 + 10, foot - bh + 10); g.quadraticCurveTo(cx - bw / 2 + 30, foot - bh - 46, cx - 40, foot - bh - 52);
-      g.lineTo(cx + 40, foot - bh - 52); g.quadraticCurveTo(cx + bw / 2 - 30, foot - bh - 46, cx + bw / 2 - 10, foot - bh + 10); g.closePath(); g.fill();
-      g.fillRect(cx - 40, foot - bh - 92, 80, 44);
-      g.beginPath(); g.roundRect(cx - 52, foot - bh - 104, 104, 18, 6); g.fill();
-      g.strokeStyle = rim; g.lineWidth = 3;
-      g.beginPath(); g.moveTo(cx + bw / 2 - 2, foot - bh + 30); g.lineTo(cx + bw / 2 - 2, foot - 10); g.stroke();
-      g.beginPath(); g.moveTo(cx + 40, foot - bh - 88); g.lineTo(cx + 40, foot - bh - 52); g.stroke();
-      // the label
-      g.strokeStyle = 'rgba(236,229,210,0.22)'; g.lineWidth = 2; g.beginPath(); g.roundRect(cx - 70, foot - bh * 0.62, 140, 70, 8); g.stroke();
-      // the quill, leaning out of the neck
-      g.save(); g.translate(cx + 10, foot - bh - 96); g.rotate(0.42);
-      g.fillStyle = '#2b2f6e';
-      g.beginPath(); g.moveTo(0, 30); g.quadraticCurveTo(-46, -120, 6, -300); g.quadraticCurveTo(40, -150, 0, 30); g.fill();
-      g.strokeStyle = rim; g.lineWidth = 2.5; g.beginPath(); g.moveTo(2, 30); g.quadraticCurveTo(8, -140, 6, -300); g.stroke();
-      g.strokeStyle = 'rgba(20,22,58,0.9)'; g.lineWidth = 2;
-      for (let k = 1; k < 9; k++) { const yy = -k * 32; g.beginPath(); g.moveTo(4, yy); g.lineTo(-22 + k * 1.2, yy - 18); g.stroke(); }
-      g.restore();
-      // spilled pools around the base
-      g.fillStyle = body;
-      for (const [dx, rw] of [[-200, 70], [190, 56], [-310, 40]]) { g.beginPath(); g.ellipse(cx + dx, ridgeY(1, cx + dx) + 6, rw, 16, 0, 0, TAU); g.fill(); }
+    full(g, realm, x0, x1, y0, y1) {
+      const im = INKWELL_IMG;
+      if (!(im.complete && im.naturalWidth)) return false;
+      const vw = x1 - x0, vh = y1 - y0, sc = Math.max(vw / im.naturalWidth, vh / im.naturalHeight);
+      const w = im.naturalWidth * sc, h = im.naturalHeight * sc;
+      g.drawImage(im, x0 + (vw - w) / 2, y0 + (vh - h) / 2, w, h);
+      return true;
     },
   },
   // Winterfest: a calm, composed night. One focal point (the lit tree, dead centre), mirrored cabins,
@@ -580,6 +600,13 @@ const Backdrop = (() => {
     sky.addColorStop(0.55, realm.sky[1]);
     sky.addColorStop(1, realm.sky[2]);
     g.fillStyle = sky; g.fillRect(x0, y0, view.w, view.h);
+    const FD = realm.decor && DECOR[realm.decor];
+    if (FD && FD.full && FD.full(g, realm, x0, x1, y0, y1)) {
+      // a painted backdrop: only a gentle dim so fighters and islands still pop
+      g.fillStyle = 'rgba(10, 12, 26, 0.18)'; g.fillRect(x0, y0, view.w, view.h);
+      sand = null;
+      return canvas;
+    }
 
     // stars in dark realms
     const rng = mulberry32(realm.id.length * 977);
@@ -613,7 +640,7 @@ const Backdrop = (() => {
       g.globalAlpha = 1;
     }
 
-    if (realm.decor && DECOR[realm.decor]) DECOR[realm.decor].sky(g, realm, x0, x1, y0, y1);
+    if (realm.decor && DECOR[realm.decor] && DECOR[realm.decor].sky) DECOR[realm.decor].sky(g, realm, x0, x1, y0, y1);
 
     // layered ridges (their shapes are worked out first, so decor can tuck itself behind them)
     const layers = realm.hills;
@@ -884,8 +911,8 @@ class Ambience {
       // drops of luminous ink rising out of the well, stretching as they climb
       for (const p of this.parts) {
         const tw = 0.45 + Math.abs(Math.sin(p.t * 1.6 + p.ph)) * 0.55, r = 3.2 * p.s;
-        Glow.draw(ctx, '#5f6dff', p.x, p.y, 12 * p.s, 0.22 * tw);
-        ctx.globalAlpha = tw; ctx.fillStyle = p.s > 1 ? '#aab4ff' : '#7b8bff';
+        Glow.draw(ctx, '#c9b8d6', p.x, p.y, 12 * p.s, 0.18 * tw);
+        ctx.globalAlpha = tw * 0.85; ctx.fillStyle = p.s > 1 ? '#eadccb' : '#a99cba';
         ctx.beginPath(); ctx.moveTo(p.x, p.y + r * 2.6); ctx.quadraticCurveTo(p.x + r, p.y + r * 0.6, p.x + r, p.y);
         ctx.arc(p.x, p.y, r, 0, Math.PI, true); ctx.quadraticCurveTo(p.x - r, p.y + r * 0.6, p.x, p.y + r * 2.6); ctx.fill();
       }

@@ -1145,8 +1145,8 @@ body.touch .orb-p2 { right: calc(var(--om) / 2 - var(--arc) * 0.1045 - var(--ob)
    ========================================================================= */
 input { font: inherit; color: inherit; user-select: text; -webkit-user-select: text; touch-action: manipulation; }
 .el-tools { display: flex; flex-direction: column; gap: 8px; flex: none; }
-.search { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 12px; clip-path: var(--cut-s); background: var(--ink-2); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.07); transition: box-shadow 0.12s; }
-.search:focus-within { box-shadow: inset 0 0 0 2px var(--acc); }
+.search { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 12px; clip-path: var(--cut-s); background: var(--ink-2); --c: 6px; --bw: 1.5px; --olc: rgba(255, 255, 255, 0.1); }
+.search:focus-within { --bw: 2px; --olc: var(--acc); }
 .search > .ic { width: 16px; height: 16px; color: var(--muted); }
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font-weight: 700; font-size: 14px; letter-spacing: 0.02em; }
 .search input::placeholder { color: #6f7790; font-weight: 600; }
@@ -2094,14 +2094,14 @@ body:not(.ui-ready) .title .t1 i, body:not(.ui-ready) .title .t2 { animation: no
 }
 
 /* ------------------------------------------------------------- Winterfest */
-#mapEvent { flex-direction: row; gap: 6px; color: #bfefff; background: linear-gradient(135deg, #1d3a6e, #2a1f4a); box-shadow: inset 0 0 0 1.5px rgba(127, 224, 255, 0.45); white-space: nowrap; }
+#mapEvent { position: relative; flex-direction: row; gap: 6px; color: #bfefff; background: linear-gradient(135deg, #1d3a6e, #2a1f4a); white-space: nowrap; --c: 6px; --bw: 1.5px; --olc: rgb(127, 224, 255); }
 #mapEvent .ic { width: 14px; height: 14px; color: #7fe0ff; }
 #mapEvent.on { background: linear-gradient(135deg, #7fe0ff, #c9f2ff); color: #0d1730; }
 #mapEvent.on .ic { color: #0d1730; }
 body.touch #mapEvent b { display: none; }
-#mapEvent:not(.hidden) { animation: wfPulse 2.4s ease-in-out infinite; }
-#mapEvent.on { animation: none; }
-@keyframes wfPulse { 0%, 100% { box-shadow: inset 0 0 0 1.5px rgba(127, 224, 255, 0.45); } 50% { box-shadow: inset 0 0 0 1.5px rgba(127, 224, 255, 0.9), 0 0 16px rgba(127, 224, 255, 0.35); } }
+#mapEvent:not(.hidden)::after { animation: wfPulse 2.4s ease-in-out infinite; }
+#mapEvent.on::after { animation: none; opacity: 0; }
+@keyframes wfPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 .realm-head .wf-title { display: inline-flex; align-items: center; gap: 10px; color: #dff6ff; }
 .realm-head .wf-title .ic { width: 26px; height: 26px; color: #7fe0ff; }
 .stage-grid.winter { grid-template-columns: repeat(10, minmax(0, 1fr)); max-width: 1180px; row-gap: clamp(8px, 1.4vw, 14px); }
@@ -2661,7 +2661,10 @@ body.portrait .bossbar { left: 12px; right: 12px; width: auto; top: calc(70px + 
 @keyframes cl-sweep { 0%, 55% { left: -40%; } 100% { left: 130%; } }
 .cl-btn:hover { transform: translateY(-1px); filter: brightness(1.1); }
 .cl-glyph { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; color: #121620; background: var(--acc); box-shadow: 0 0 18px color-mix(in srgb, var(--acc) 45%, transparent); }
-.cl-glyph svg { width: 24px; height: 24px; }
+.cl-glyph svg { width: 26px; height: 26px; overflow: visible; }
+.cl-glyph .spk { transform-box: fill-box; transform-origin: center; animation: cl-twinkle 2.2s ease-in-out infinite; }
+.cl-glyph .spk.b { animation-delay: 1.1s; }
+@keyframes cl-twinkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(0.55) rotate(45deg); } }
 .cl-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .cl-txt b { font-weight: 900; font-size: 16px; letter-spacing: 0.08em; }
 .cl-txt small { font-weight: 800; font-size: 11px; letter-spacing: 0.08em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2689,12 +2692,12 @@ body.portrait .bossbar { left: 12px; right: 12px; width: auto; top: calc(70px + 
 .cl-ver { position: relative; padding: 3px 10px; border-radius: 4px; font-weight: 900; font-size: 11px; letter-spacing: 0.14em; color: #121620; background: var(--acc); animation: cl-fade 0.5s 0.35s both; }
 @keyframes cl-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-.cl-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 6px 44px; display: flex; flex-direction: column; gap: 12px; position: relative;
+.cl-list { --rail: 26px; --pad: 44px; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 6px var(--pad); display: flex; flex-direction: column; gap: 12px; position: relative;
   scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--acc) 50%, transparent) transparent; }
-.cl-list::before { content: ''; position: absolute; left: 26px; top: 14px; bottom: 0; width: 2px; background: linear-gradient(var(--acc), rgba(255, 255, 255, 0.08) 220px); }
+.cl-list::before { content: ''; position: absolute; left: calc(var(--rail) - 1px); top: 14px; bottom: 0; width: 2px; background: linear-gradient(var(--acc), rgba(255, 255, 255, 0.08) 220px); }
 .cl-card { position: relative; padding: 12px 14px 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); animation: cl-in 0.45s calc(0.25s + var(--i) * 0.06s) cubic-bezier(.2,.8,.2,1) both; }
 @keyframes cl-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
-.cl-card::before { content: ''; position: absolute; left: -23px; top: 16px; width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg); background: #10131c; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.3); }
+.cl-card::before { content: ''; position: absolute; left: calc(var(--rail) - var(--pad) - 5px); top: 16px; width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg); background: #10131c; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.3); }
 .cl-card.latest { background: linear-gradient(120deg, color-mix(in srgb, var(--acc) 16%, transparent), rgba(255, 255, 255, 0.04) 70%); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 55%, transparent); }
 .cl-card.latest::before { background: var(--acc); box-shadow: 0 0 12px var(--acc); }
 .cl-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
@@ -2708,9 +2711,7 @@ body.portrait .bossbar { left: 12px; right: 12px; width: auto; top: calc(70px + 
 .cl-card li { position: relative; padding-left: 14px; font-size: 14px; font-weight: 500; line-height: 1.38; color: #cfd4e2; }
 .cl-card li::before { content: ''; position: absolute; left: 1px; top: 0.55em; width: 5px; height: 5px; border-radius: 1px; background: color-mix(in srgb, var(--acc) 75%, #fff); }
 .cl-card li b { color: #fff; font-weight: 800; }
-body.portrait .cl-list { padding-left: 36px; padding-right: 14px; }
-body.portrait .cl-list::before { left: 19px; }
-body.portrait .cl-card::before { left: -22px; }
+body.portrait .cl-list { --rail: 19px; --pad: 36px; padding-right: 14px; }
 @media (max-height: 560px) {
   .cl-head { flex-direction: row; justify-content: center; flex-wrap: wrap; gap: 4px 12px; padding: 14px 16px 12px; }
   .cl-kicker { width: 100%; text-align: center; font-size: 10px; }
@@ -2721,3 +2722,10 @@ body.portrait .cl-card::before { left: -22px; }
 .round { position: relative; }
 .round.has-new::after { content: ''; position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px var(--ink-3), 0 0 8px var(--acc); animation: cl-blink 1.6s ease-in-out infinite; }
 @keyframes cl-blink { 50% { opacity: 0.45; } }
+
+/* cut-corner outlines drawn as one ring (the search field, the Winterfest stages button) */
+.search::after, #mapEvent::after { --k: calc(var(--bw) * 0.4142); content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--olc); transition: background 0.12s;
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c), var(--c) 0,
+    calc(var(--c) + var(--k)) var(--bw), var(--bw) calc(var(--c) + var(--k)), var(--bw) calc(100% - var(--bw)),
+    calc(100% - var(--c) - var(--k)) calc(100% - var(--bw)), calc(100% - var(--bw)) calc(100% - var(--c) - var(--k)),
+    calc(100% - var(--bw)) var(--bw), calc(var(--c) + var(--k)) var(--bw)); }

@@ -95,9 +95,9 @@ const REALMS = [
   },
   {
     id: 'inkwell', name: 'The Inkwell', element: 'ink',
-    sky: ['#07081a', '#171a42', '#343a78'], sun: '#e9ecff', sunPos: [0.72, 0.22],
-    hills: ['#262a5c', '#181b3d', '#0e1026'], fog: '#4b55a8',
-    top: '#ece5d2', topDark: '#b8ad90', rock: '#23264f', rockDark: '#14163a',
+    sky: ['#1c1c33', '#27284a', '#33345a'], sun: '#f3e6d6', sunPos: [0.76, 0.25],
+    hills: ['#2d2d4c', '#222240', '#18182e'], fog: '#4a4a70',
+    top: '#ece2d2', topDark: '#b9aa98', rock: '#2c2b4c', rockDark: '#1b1a33',
     ambient: 'inkdrop', tint: '#7b8bff', decor: 'ink',
     boss: { name: 'The Unwritten', title: 'Author of the Last Page' },
   },

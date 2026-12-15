@@ -1487,7 +1487,7 @@ const UI = (() => {
     modal(`
       <h2>SETTINGS</h2>
       <button class="cl-btn${Save.data.seenLog === CHANGELOG_LATEST ? '' : ' fresh'}" id="setLog" aria-label="What's new: patch notes">
-        <span class="cl-glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z" fill="currentColor" opacity=".9"/><path d="M15 3v4h4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/><path d="M9 11h7M9 14.5h7M9 18h4" stroke="rgba(0,0,0,.45)" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+        <span class="cl-glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5A1.5 1.5 0 0 1 5 3.5h7l4 4V20a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 20z" fill="currentColor"/><path d="M12 3.5v3a1 1 0 0 0 1 1h3" fill="none" stroke="var(--acc)" stroke-width="1.4" stroke-linejoin="round"/><path d="M6.5 11.5h6.5M6.5 14.5h6.5M6.5 17.5h4" stroke="var(--acc)" stroke-width="1.7" stroke-linecap="round"/><path class="spk" d="M19.5 .8l1.1 3 3 1.1-3 1.1-1.1 3-1.1-3-3-1.1 3-1.1z" fill="currentColor" stroke="var(--acc)" stroke-width="1.2" stroke-linejoin="round"/><path class="spk b" d="M21 10.6l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" fill="currentColor"/></svg></span>
         <span class="cl-txt"><b>WHAT'S NEW</b><small>v${CHANGELOG_LATEST} · ${CHANGELOG[0].title.toUpperCase()}</small></span>
         <span class="cl-new">NEW</span><span class="cl-go">${ic('back')}</span>
       </button>
