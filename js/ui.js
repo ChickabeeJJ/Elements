@@ -2504,10 +2504,11 @@ const UI = (() => {
         <span class="cl-ver">VERSION ${CHANGELOG_LATEST}</span>
       </header>
       <div class="cl-list">
-        ${CHANGELOG.map((u, i) => `<article class="cl-card${i === 0 ? ' latest' : ''}" style="--i:${Math.min(i, 8)}">
+        ${CHANGELOG.map((u, i) => `<article class="cl-card${i === 0 ? ' latest' : ''}${u.major ? ' major' : ''}" style="--i:${Math.min(i, 8)}">
           <div class="cl-meta"><span class="cl-v">v${u.v}</span><span class="cl-date">${day(u.date)}</span>${i === 0 && fresh ? '<span class="cl-badge">NEW</span>' : i === 0 ? '<span class="cl-badge cur">CURRENT</span>' : ''}</div>
           <h3>${u.title.toUpperCase()}<small>${CL_TAGS[u.tag] || ''}</small></h3>
-          <ul>${u.items.map(t => `<li>${t}</li>`).join('')}</ul>
+          ${u.major ? '<span class="cl-big">BIG UPDATE</span>' : ''}
+          ${u.groups ? u.groups.map(g => `<h4 class="cl-sub">${g.h.toUpperCase()}</h4><ul>${g.items.map(t => `<li>${t}</li>`).join('')}</ul>`).join('') : `<ul>${u.items.map(t => `<li>${t}</li>`).join('')}</ul>`}
         </article>`).join('')}
       </div>
       <div class="actions"><button class="btn primary" id="clBack"><b>BACK</b></button></div>`, s => {

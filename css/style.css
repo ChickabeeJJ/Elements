@@ -2707,6 +2707,10 @@ body.portrait .bossbar { left: 12px; right: 12px; width: auto; top: calc(70px + 
 .cl-badge.cur { color: var(--acc); background: transparent; box-shadow: inset 0 0 0 1.5px var(--acc); }
 .cl-card h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 6px; font-weight: 900; font-size: 17px; letter-spacing: 0.05em; }
 .cl-card h3 small { font-weight: 800; font-size: 10px; letter-spacing: 0.12em; color: var(--muted); }
+.cl-card.major { padding-bottom: 16px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 55%, transparent), 0 0 24px color-mix(in srgb, var(--acc) 18%, transparent); }
+.cl-card.major h3 { font-size: 22px; }
+.cl-big { display: inline-block; margin: 0 0 8px; padding: 3px 9px; border-radius: 4px; font-weight: 900; font-size: 11px; letter-spacing: 0.16em; color: #121620; background: linear-gradient(100deg, var(--acc), #ffd27a); }
+.cl-sub { margin: 10px 0 5px; font-weight: 900; font-size: 11px; letter-spacing: 0.18em; color: var(--acc); }
 .cl-card ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
 .cl-card li { position: relative; padding-left: 14px; font-size: 14px; font-weight: 500; line-height: 1.38; color: #cfd4e2; }
 .cl-card li::before { content: ''; position: absolute; left: 1px; top: 0.55em; width: 5px; height: 5px; border-radius: 1px; background: color-mix(in srgb, var(--acc) 75%, #fff); }
