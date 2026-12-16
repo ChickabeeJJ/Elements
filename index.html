@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0c0e15">
   <meta name="description" content="Element Rag - a physics ragdoll brawler across eight elemental realms. Unlock 31 elements, knock foes off floating islands, beat 64 stages and bosses, climb the Arena and survive Endless.">
   <title>Element Rag</title>
-  <link rel="stylesheet" href="css/style.css?v=178">
+  <link rel="stylesheet" href="css/style.css?v=181">
   <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 </head>
 <body>
@@ -17,7 +17,7 @@
     <div class="stage-chip" id="stageChip">
       <span class="chip-emblem" id="chipEmblem"></span>
       <div class="chip-body">
-        <b id="chipTitle">VERDANT VALE 1-1</b>
+        <b id="chipTitle">VERDANT VALE 1-1</b><span class="mod-tag hidden" id="modTag">MODDED · NO REWARDS</span>
         <div class="chip-sub"><span class="dots" id="waveDots"></span><span id="chipSub">3 FOES</span></div>
       </div>
     </div>
@@ -108,6 +108,7 @@
         <button data-shop="items"><span class="ic" data-icon="heal"></span><b>ITEMS</b></button>
         <button data-shop="hats"><span class="ic" data-icon="crown"></span><b>ACCESSORIES</b></button>
         <button data-shop="colours"><span class="ic" data-icon="prism"></span><b>COLOURS</b></button>
+        <button data-shop="mods"><span class="ic" data-icon="mods"></span><b>MODS</b></button>
       </nav>
       <div class="pill" id="codexCountPill"><span class="ic" data-icon="swirl"></span><b id="codexCount">1/12</b></div>
       <div class="pill"><span class="ic gem" data-icon="gem"></span><b class="essence-val">0</b></div>
@@ -123,6 +124,7 @@
       <div class="shop-browse card"><div class="shop-grid" id="shopGrid"></div></div>
       <div class="shop-detail card" id="shopDetail"></div>
     </div>
+    <div class="mods hidden" id="modsPane"></div>
   </section>
 
   <!-- ============================== FORGE ============================== -->
@@ -162,24 +164,25 @@
     <button class="btn primary" id="btnRotateOk"><b>PLAY IN PORTRAIT</b></button>
   </div></div>
 
-  <script src="js/util.js?v=178"></script>
-  <script src="js/platform.js?v=178"></script>
-  <script src="js/audio.js?v=178"></script>
-  <script src="js/elements.js?v=178"></script>
-  <script src="js/realms.js?v=178"></script>
-  <script src="js/winterfest.js?v=178"></script>
-  <script src="js/progress.js?v=178"></script>
-  <script src="js/cosmetics.js?v=178"></script>
-  <script src="js/meta.js?v=178"></script>
-  <script src="js/ragdoll.js?v=178"></script>
-  <script src="js/world.js?v=178"></script>
-  <script src="js/fx.js?v=178"></script>
-  <script src="js/game.js?v=178"></script>
-  <script src="js/icons.js?v=178"></script>
-  <script src="js/rhythm.js?v=178"></script>
-  <script src="js/titlefx.js?v=178"></script>
-  <script src="js/changelog.js?v=178"></script>
-  <script src="js/ui.js?v=178"></script>
-  <script src="js/main.js?v=178"></script>
+  <script src="js/util.js?v=181"></script>
+  <script src="js/platform.js?v=181"></script>
+  <script src="js/audio.js?v=181"></script>
+  <script src="js/elements.js?v=181"></script>
+  <script src="js/realms.js?v=181"></script>
+  <script src="js/winterfest.js?v=181"></script>
+  <script src="js/progress.js?v=181"></script>
+  <script src="js/cosmetics.js?v=181"></script>
+  <script src="js/meta.js?v=181"></script>
+  <script src="js/mods.js?v=181"></script>
+  <script src="js/ragdoll.js?v=181"></script>
+  <script src="js/world.js?v=181"></script>
+  <script src="js/fx.js?v=181"></script>
+  <script src="js/game.js?v=181"></script>
+  <script src="js/icons.js?v=181"></script>
+  <script src="js/rhythm.js?v=181"></script>
+  <script src="js/titlefx.js?v=181"></script>
+  <script src="js/changelog.js?v=181"></script>
+  <script src="js/ui.js?v=181"></script>
+  <script src="js/main.js?v=181"></script>
 </body>
 </html>

@@ -80,7 +80,9 @@ const UI = (() => {
     $('playSub').textContent = all ? 'ALL STAGES CLEAR' : `STAGE ${stageLabel(r, s)} · ${REALMS[r].name.toUpperCase()}`;
     $('endlessSub').textContent = 'BEST ' + Save.data.endlessBest;
     const tier = Meta.tierOf(Save.data.arena.trophies);
-    $('arenaSub').textContent = tier.label;
+    $('arenaSub').textContent = Mods.active() ? 'CLOSED · MODS ON' : tier.label;
+    document.body.classList.toggle('modded', Mods.active());
+    if (Mods.active()) $('playSub').textContent += ' · MODDED';
     refreshRail();
     $('homeStars').textContent = Save.totalStars() + '/' + TOTAL_STAGES * 3;
     const cheapest = Math.min(...UPGRADES.map(u => Save.upgradeCost(u.id) ?? Infinity));
@@ -740,11 +742,12 @@ const UI = (() => {
       b.onclick = () => { if (shopTab !== b.dataset.shop) { Sfx.click(); setShopTab(b.dataset.shop); } };
     });
     Icons.hydrate($('shopTabs'));
-    const els = t === 'elements';
+    const els = t === 'elements', mods = t === 'mods';
     $('codex').querySelector('.codex').classList.toggle('hidden', !els);
-    $('shopPane').classList.toggle('hidden', els);
+    $('shopPane').classList.toggle('hidden', els || mods);
+    $('modsPane').classList.toggle('hidden', !mods);
     $('codexCountPill').classList.toggle('ghost', !els);   // keeps its space, so the bar doesn't shift
-    if (!els) renderShop();
+    if (mods) renderMods(); else if (!els) renderShop();
     fitScreen();
   }
   const tokIc = () => ic('snow', 'tok');
@@ -885,6 +888,202 @@ const UI = (() => {
     on('#sdUnequip', () => { Sfx.click(); Cosmetics.equip('hat', null); renderShop(); });
     on('#sdEvent', () => { Sfx.click(); openHub('event'); });
   }
+
+  /* --------------------------------------------------------------- mods */
+  // Shop → MODS: switch mods on or off, make and edit your own, and install shared or featured ones.
+  // While any mod is on, play pays out nothing and the Arena is closed (see Mods / Game.finish).
+  let modsTab = 'mine';
+  const MOD_KIND = { element: 'ELEMENT', enemy: 'ENEMY', rules: 'RULES' };
+  const modIcon = m => m.kind === 'element' ? elementIcon(m.icon) : ic(m.kind === 'enemy' ? 'skull' : 'gear');
+  const modCol = m => m.kind === 'element' ? m.color : m.kind === 'enemy' ? colorOf(m.el) : '#c6ccdc';
+  function modSummary(m) {
+    if (m.kind === 'element') return m.moves.map((x, i) => esc(x.name || (Mods.findMove(x.from) || { m: { name: '?' } }).m.name)).join(' · ');
+    if (m.kind === 'enemy') return `${NAME(m.el)} ${ENEMY_TYPES[m.type].label.toUpperCase()} · HP ${m.hp}% · DMG ${m.dmg}% · JOINS ${m.rate}%`;
+    const r = [];
+    if (m.heroHp !== 100) r.push(`HERO HP ${m.heroHp}%`); if (m.foeHp !== 100) r.push(`FOE HP ${m.foeHp}%`); if (m.allDmg !== 100) r.push(`DAMAGE ${m.allDmg}%`); if (m.lowGrav) r.push('LOW GRAVITY');
+    return r.join(' · ') || 'NO CHANGES';
+  }
+  function modRow(m, featured) {
+    const have = featured && Mods.list().some(x => x.name === m.name && x.kind === m.kind);
+    return `<article class="mod-row${!featured && !m.on ? ' off' : ''}" style="--c:${modCol(m)}">
+      <span class="mod-em">${modIcon(m)}</span>
+      <div class="mod-txt"><b>${esc(m.name)}</b><span class="mod-kind">${MOD_KIND[m.kind]}</span>${m.desc ? `<p>${esc(m.desc)}</p>` : ''}<small>${modSummary(m)}</small></div>
+      <div class="mod-act">${featured
+        ? (have ? `<span class="mod-have">${ic('check')}INSTALLED</span>` : `<button class="btn small primary" data-fi="${Mods.FEATURED.indexOf(m)}"><b>INSTALL</b></button>`)
+        : `<button class="toggle${m.on ? ' on' : ''}" data-mt="${m.id}" aria-label="Enable ${esc(m.name)}"><span class="sw"></span></button>
+           <button class="btn small" data-me="${m.id}"><b>EDIT</b></button><button class="btn small" data-ms="${m.id}"><b>SHARE</b></button><button class="round mini" data-md="${m.id}" aria-label="Delete">${ic('close')}</button>`}</div>
+    </article>`;
+  }
+  function renderMods() {
+    const pane = $('modsPane'), on = Mods.isOn(), L = Mods.list();
+    const body = modsTab === 'mine'
+      ? `<div class="mod-new">
+          <button class="mod-make" data-new="element">${ic('swirl')}<b>NEW ELEMENT</b><small>Colours, emblem and three moves</small></button>
+          <button class="mod-make" data-new="enemy">${ic('skull')}<b>NEW ENEMY</b><small>A foe that joins the waves</small></button>
+          <button class="mod-make" data-new="rules">${ic('gear')}<b>NEW RULES</b><small>Health, damage and gravity</small></button>
+        </div>
+        ${L.length ? L.map(m => modRow(m)).join('') : '<p class="mod-empty">No mods yet. Make one above, or install one from Community.</p>'}`
+      : `<div class="mod-import">
+          <label for="modCode"><b>INSTALL A SHARED MOD</b><small>Paste a code a friend sent you. Every code is checked before it installs.</small></label>
+          <div class="mod-import-row"><input id="modCode" type="text" placeholder="ER1.…" autocomplete="off" spellcheck="false" maxlength="4000"><button class="btn small primary" id="modCodeGo"><b>INSTALL</b></button></div>
+        </div>
+        <h4 class="mod-h">FEATURED MODS</h4>
+        ${Mods.FEATURED.map(m => modRow(m, true)).join('')}`;
+    pane.innerHTML = `<div class="mods-card card">
+      <header class="mods-head">
+        <div><h3>MODS</h3><p>Make your own elements, foes and rules. <b>While mods are on, play earns no gems, stars, quest progress or trophies, and the Arena is closed.</b></p></div>
+        <button class="toggle big${on ? ' on' : ''}" id="modsMaster"><b>${on ? 'MODS ON' : 'MODS OFF'}</b><span class="sw"></span></button>
+      </header>
+      <nav class="seg mods-tabs"><button data-mtab="mine" class="${modsTab === 'mine' ? 'active' : ''}">${ic('mods')}<b>MY MODS</b><i>${L.length}</i></button><button data-mtab="community" class="${modsTab === 'community' ? 'active' : ''}">${ic('user')}<b>COMMUNITY</b></button></nav>
+      <div class="mods-list">${body}</div>
+    </div>`;
+    Icons.hydrate(pane);
+    const q = sel => pane.querySelectorAll(sel);
+    $('modsMaster').onclick = () => {
+      Sfx.click(); Mods.setOn(!Mods.isOn());
+      toast(Mods.isOn() ? (Mods.active() ? 'MODS ON · NO REWARDS' : 'MODS ON · ENABLE A MOD TO USE IT') : 'MODS OFF');
+      renderMods(); refreshHome();
+    };
+    q('[data-mtab]').forEach(b => b.onclick = () => { if (modsTab !== b.dataset.mtab) { Sfx.click(); modsTab = b.dataset.mtab; renderMods(); } });
+    q('[data-new]').forEach(b => b.onclick = () => { Sfx.click(); openModEditor({ kind: b.dataset.new }); });
+    q('[data-mt]').forEach(b => b.onclick = () => { Sfx.click(); const m = Mods.list().find(x => x.id === b.dataset.mt); Mods.toggle(m.id, !m.on); renderMods(); refreshHome(); });
+    q('[data-me]').forEach(b => b.onclick = () => { Sfx.click(); openModEditor(JSON.parse(JSON.stringify(Mods.list().find(x => x.id === b.dataset.me)))); });
+    q('[data-ms]').forEach(b => b.onclick = () => { Sfx.click(); shareMod(Mods.list().find(x => x.id === b.dataset.ms)); });
+    q('[data-md]').forEach(b => b.onclick = () => {
+      const m = Mods.list().find(x => x.id === b.dataset.md);
+      Sfx.click();
+      modal(`<h2>DELETE MOD?</h2><p class="tip">"${esc(m.name)}" will be removed. This can't be undone.</p>
+        <div class="actions"><button class="btn danger" id="mdYes"><b>DELETE</b></button><button class="btn" id="mdNo"><b>KEEP</b></button></div>`, sh => {
+        sh.querySelector('#mdYes').onclick = () => { Sfx.click(); Mods.remove(m.id); closeModal(); renderMods(); refreshHome(); };
+        sh.querySelector('#mdNo').onclick = () => { Sfx.click(); closeModal(); };
+      });
+    });
+    q('[data-fi]').forEach(b => b.onclick = () => {
+      const r = Mods.install(Mods.FEATURED[+b.dataset.fi]);
+      if (!r.ok) { Sfx.denied(); toast(r.reason.toUpperCase()); return; }
+      Sfx.unlock(); toast(`INSTALLED ${r.mod.name.toUpperCase()}`); renderMods();
+    });
+    const go = $('modCodeGo');
+    if (go) go.onclick = () => {
+      const r = Mods.fromCode($('modCode').value);
+      const fin = r.ok ? Mods.install(r.mod) : r;
+      if (!fin.ok) { Sfx.denied(); toast(fin.reason.toUpperCase()); return; }
+      Sfx.unlock(); toast(`INSTALLED ${fin.mod.name.toUpperCase()}`); modsTab = 'mine'; renderMods();
+    };
+  }
+
+  function shareMod(m) {
+    const code = Mods.toCode(m);
+    modal(`<h2>SHARE MOD</h2>
+      <p class="tip">Send this code to a friend. They paste it in <b>Shop → Mods → Community</b>. It holds only the mod's name, colours and numbers.</p>
+      <textarea class="mod-code" readonly rows="4">${esc(code)}</textarea>
+      <div class="actions"><button class="btn primary" id="msCopy"><b>COPY CODE</b></button><button class="btn" id="msBack"><b>DONE</b></button></div>`, sh => {
+      const ta = sh.querySelector('textarea');
+      sh.querySelector('#msCopy').onclick = () => {
+        Sfx.click(); ta.select();
+        const done = () => toast('CODE COPIED');
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, () => { try { document.execCommand('copy'); done(); } catch (e) { toast('SELECT AND COPY THE CODE'); } });
+        else { try { document.execCommand('copy'); done(); } catch (e) { toast('SELECT AND COPY THE CODE'); } }
+      };
+      sh.querySelector('#msBack').onclick = () => { Sfx.click(); closeModal(); };
+    }, 'modshare');
+  }
+
+  // the editor: one form per kind; every change is checked live, and Save only works once it all passes
+  const MOD_SLIDERS = {
+    move: [['dmg', 'DAMAGE'], ['cd', 'COOLDOWN'], ['size', 'SIZE'], ['speed', 'SPEED'], ['knock', 'KNOCKBACK']],
+    enemy: [['hp', 'HEALTH', 'hp'], ['dmg', 'DAMAGE', 'foeDmg'], ['scale', 'SIZE', 'scale'], ['move', 'SPEED', 'move'], ['rate', 'JOINS WAVES', 'rate']],
+    rules: [['heroHp', 'YOUR HEALTH'], ['foeHp', 'FOE HEALTH'], ['allDmg', 'ALL DAMAGE']],
+  };
+  const slider = (key, label, val, range, attr) => `<label class="mod-sl"><span>${label}</span><input type="range" min="${range[0]}" max="${range[1]}" step="5" value="${val}" ${attr}="${key}"><b>${val}%</b></label>`;
+  function openModEditor(src) {
+    const kind = src.kind;
+    const m = Object.assign(kind === 'element'
+      ? { name: '', desc: '', color: '#7fd6ff', deep: '#2f4fa8', icon: 'arcane', moves: [{ from: 'fireball' }, { from: 'flame_dash' }, { from: 'frost_nova' }] }
+      : kind === 'enemy' ? { name: '', desc: '', type: 'grunt', el: 'fire', hat: null, hp: 100, dmg: 100, scale: 100, move: 100, rate: 35 }
+      : { name: '', desc: '', heroHp: 100, foeHp: 100, allDmg: 100, lowGrav: false }, src);
+    if (kind === 'element') { const def = ['fireball', 'flame_dash', 'frost_nova']; m.moves = [0, 1, 2].map(i => Object.assign({ from: def[i], dmg: 100, cd: 100, size: 100, speed: 100, knock: 100, name: '' }, (src.moves || [])[i] || {})); }
+    const R = Mods.RANGE;
+    const opts = (list, cur) => {
+      const groups = {};
+      list.forEach(t => { (groups[t.elName] = groups[t.elName] || []).push(t); });
+      return Object.keys(groups).map(g => `<optgroup label="${esc(g)}">${groups[g].map(t => `<option value="${t.id}"${t.id === cur ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>`).join('');
+    };
+    const emblems = Object.keys(ICON_PATHS).filter(k => k !== 'none' && k !== 'glitch' && !k.startsWith('mod_'));
+    const els = ELEMENTS.filter(e => !e.event);
+    let form;
+    if (kind === 'element') form = `
+      <div class="me-row two">
+        <div class="me-field"><span>COLOURS</span><div class="me-cols"><input type="color" data-f="color" value="${m.color}" aria-label="Main colour"><input type="color" data-f="deep" value="${m.deep}" aria-label="Dark colour"></div></div>
+        <div class="me-field"><span>EMBLEM</span><div class="me-emblems">${emblems.map(k => `<button type="button" class="me-em${k === m.icon ? ' on' : ''}" data-em="${k}" aria-label="${k}">${elementIcon(k)}</button>`).join('')}</div></div>
+      </div>
+      ${m.moves.map((mv, i) => `<fieldset class="me-move" data-mi="${i}">
+        <legend>${i === 0 ? 'MAIN ATTACK' : 'POWER ' + i}</legend>
+        <div class="me-row two"><label class="me-field"><span>BASED ON</span><select data-mf="from">${opts(i === 0 ? Mods.mains() : Mods.powers(), mv.from)}</select></label>
+          <label class="me-field"><span>RENAME (OPTIONAL)</span><input type="text" data-mf="name" maxlength="18" value="${esc(mv.name || '')}" placeholder="${esc((Mods.findMove(mv.from) || { m: { name: '' } }).m.name)}"></label></div>
+        <div class="me-sliders">${MOD_SLIDERS.move.map(([k, l]) => slider(k, l, mv[k], R[k], 'data-ms')).join('')}</div>
+      </fieldset>`).join('')}`;
+    else if (kind === 'enemy') form = `
+      <div class="me-row two">
+        <label class="me-field"><span>ELEMENT</span><select data-f="el"><option value="none"${m.el === 'none' ? ' selected' : ''}>Brawler (no element)</option>${els.map(e => `<option value="${e.id}"${e.id === m.el ? ' selected' : ''}>${esc(e.name)}${e.mod ? ' (mod)' : ''}</option>`).join('')}</select></label>
+        <label class="me-field"><span>HAT</span><select data-f="hat"><option value="">None</option>${HATS.map(h => `<option value="${h.id}"${h.id === m.hat ? ' selected' : ''}>${esc(h.name)}</option>`).join('')}</select></label>
+      </div>
+      <div class="me-field"><span>BODY</span><div class="seg me-seg">${Mods.TYPES.map(t => `<button type="button" data-type="${t}" class="${t === m.type ? 'active' : ''}"><b>${ENEMY_TYPES[t].label.toUpperCase()}</b></button>`).join('')}</div></div>
+      <div class="me-sliders">${MOD_SLIDERS.enemy.map(([k, l, rk]) => slider(k, l, m[k], R[rk], 'data-f')).join('')}</div>`;
+    else form = `
+      <div class="me-sliders">${MOD_SLIDERS.rules.map(([k, l]) => slider(k, l, m[k], R[k], 'data-f')).join('')}</div>
+      <button type="button" class="toggle${m.lowGrav ? ' on' : ''}" data-f="lowGrav">LOW GRAVITY<span class="sw"></span></button>`;
+    modal(`
+      <h2>${src.id ? 'EDIT' : 'NEW'} ${MOD_KIND[kind]}</h2>
+      <div class="me-preview" id="mePrev"></div>
+      <div class="me-row two">
+        <label class="me-field"><span>NAME</span><input type="text" data-f="name" maxlength="22" value="${esc(m.name)}" placeholder="${kind === 'element' ? 'e.g. Storm Knight' : kind === 'enemy' ? 'e.g. Tiny Terrors' : 'e.g. Moon Gravity'}"></label>
+        <label class="me-field"><span>DESCRIPTION (OPTIONAL)</span><input type="text" data-f="desc" maxlength="90" value="${esc(m.desc)}"></label>
+      </div>
+      ${form}
+      <p class="me-err" id="meErr" role="alert"></p>
+      <div class="actions"><button class="btn primary" id="meSave"><b>SAVE MOD</b></button><button class="btn" id="meBack"><b>CANCEL</b></button></div>`, sh => {
+      const err = sh.querySelector('#meErr'), saveBtn = sh.querySelector('#meSave');
+      const check = () => {
+        const r = Mods.clean(Object.assign({}, m, { name: m.name || '' }));
+        err.textContent = r.ok ? '' : r.reason;
+        saveBtn.disabled = !r.ok;
+        const pv = sh.querySelector('#mePrev'), col = kind === 'element' ? m.color : kind === 'enemy' ? colorOf(m.el) : '#c6ccdc';
+        pv.style.setProperty('--c', col);
+        pv.innerHTML = `<span class="mod-em" style="${kind === 'element' ? `background:${m.deep};color:${m.color}` : ''}">${kind === 'element' ? elementIcon(m.icon) : ic(kind === 'enemy' ? 'skull' : 'gear')}</span><b>${esc(m.name || 'UNNAMED')}</b><small>${MOD_KIND[kind]}</small>`;
+        Icons.hydrate(pv);
+        return r;
+      };
+      sh.querySelectorAll('[data-f]').forEach(inp => {
+        const k = inp.dataset.f;
+        if (inp.classList.contains('toggle')) inp.onclick = () => { m[k] = !m[k]; inp.classList.toggle('on', m[k]); Sfx.click(); check(); };
+        else inp.oninput = () => {
+          m[k] = inp.type === 'range' ? +inp.value : inp.tagName === 'SELECT' && k === 'hat' ? (inp.value || null) : inp.value;
+          if (inp.type === 'range') inp.nextElementSibling.textContent = inp.value + '%';
+          check();
+        };
+      });
+      sh.querySelectorAll('[data-em]').forEach(b => b.onclick = () => { m.icon = b.dataset.em; sh.querySelectorAll('.me-em.on').forEach(x => x.classList.remove('on')); b.classList.add('on'); Sfx.click(); check(); });
+      sh.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { m.type = b.dataset.type; sh.querySelectorAll('[data-type]').forEach(x => x.classList.toggle('active', x === b)); Sfx.click(); check(); });
+      sh.querySelectorAll('.me-move').forEach(fs => {
+        const mv = m.moves[+fs.dataset.mi];
+        fs.querySelectorAll('[data-mf]').forEach(inp => inp.oninput = () => {
+          mv[inp.dataset.mf] = inp.value;
+          if (inp.dataset.mf === 'from') fs.querySelector('[data-mf="name"]').placeholder = (Mods.findMove(inp.value) || { m: { name: '' } }).m.name;
+          check();
+        });
+        fs.querySelectorAll('[data-ms]').forEach(inp => inp.oninput = () => { mv[inp.dataset.ms] = +inp.value; inp.nextElementSibling.textContent = inp.value + '%'; });
+      });
+      check();
+      saveBtn.onclick = () => {
+        const r = Mods.save(m);
+        if (!r.ok) { Sfx.denied(); err.textContent = r.reason; return; }
+        Sfx.unlock(); closeModal(); toast(`SAVED ${r.mod.name.toUpperCase()}`); modsTab = 'mine'; renderMods(); refreshHome();
+      };
+      sh.querySelector('#meBack').onclick = () => { Sfx.click(); closeModal(); };
+    }, 'wide modedit');
+  }
+
   function renderCodex() { renderCodexList(); renderCodexDetail(); }
   function renderCodexList() {
     const list = $('codexList');
@@ -1342,6 +1541,15 @@ const UI = (() => {
     return true;
   }
   function openArena() {
+    // the Arena is ranked: it never runs with mods on
+    if (Mods.active()) {
+      modal(`<h2>MODS ARE ON</h2><p class="tip">The Arena is ranked, so it only runs with mods off. Your mods stay installed.</p>
+        <div class="actions"><button class="btn primary" id="amOff"><b>TURN MODS OFF</b></button><button class="btn" id="amBack"><b>BACK</b></button></div>`, sh => {
+        sh.querySelector('#amOff').onclick = () => { Sfx.click(); Mods.setOn(false); refreshHome(); openArena(); };
+        sh.querySelector('#amBack').onclick = () => { Sfx.click(); closeModal(); };
+      });
+      return;
+    }
     if (maybeSeasonSummary(() => openArena())) return;
     const a = Save.data.arena, t = Meta.tierOf(a.trophies);
     mmToken++;
@@ -1524,7 +1732,7 @@ const UI = (() => {
     });
   }
 
-  function applySettings() { const st = Save.data.settings; Sfx.setSfx(st.sfx); Sfx.setMusic(st.music); }
+  function applySettings() { const st = Save.data.settings; Sfx.setSfx(st.sfx); Sfx.setMusic(st.music); Mods.apply(); }
 
   function openPause() {
     if (Game.state !== 'play') return;
@@ -1596,7 +1804,7 @@ const UI = (() => {
   }
   function renderResult(res) {
     const tiles = `<div class="stat-tiles"><div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.ringouts}</b><small>RING OUTS</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div></div>`;
-    const reward = `<div class="payout"><span class="ic" data-icon="gem"></span><span id="payoutNum">+${res.essence}</span>${res.bonus ? `<small>INCL. ${res.bonus} CLEAR BONUS</small>` : ''}</div>`;
+    const reward = res.modded ? `<div class="payout modded">${ic('mods')}<span>MODDED RUN · NO REWARDS</span></div>` : `<div class="payout"><span class="ic" data-icon="gem"></span><span id="payoutNum">+${res.essence}</span>${res.bonus ? `<small>INCL. ${res.bonus} CLEAR BONUS</small>` : ''}</div>`;
     const hasRewardOpportunity = (!res.won && res.canRevive) || res.essence > 0;
     // dying offers one revive per run (the game allows one revive a run, and Retry starts a new
     // run, so it comes back); a win offers double gems
@@ -1841,6 +2049,7 @@ const UI = (() => {
 
   /* --------------------------------------------------------------- HUD */
   function buildHud() {
+    $('modTag').classList.toggle('hidden', !Game.modded());
     const h = Game.hud();
     const dock = $('dock');
     dock.innerHTML = h.loadout.map((id, i) => `<div class="dock-slot" data-i="${i}">${hex(id)}<kbd>${i + 1}</kbd></div>`).join('');
@@ -2157,7 +2366,7 @@ const UI = (() => {
   }
 
   // patch notes: a cinematic title, then every update as a card on a timeline, newest first
-  const CL_TAGS = { elements: 'NEW ELEMENTS', event: 'EVENT', arena: 'ARENA', ui: 'INTERFACE', combat: 'COMBAT', shop: 'SHOP', launch: 'LAUNCH' };
+  const CL_TAGS = { elements: 'NEW ELEMENTS', event: 'EVENT', arena: 'ARENA', ui: 'INTERFACE', combat: 'COMBAT', shop: 'SHOP', mods: 'MODS', launch: 'LAUNCH' };
   // a small dot on the menu's settings button until the latest patch notes have been read
   function markNewNotes() { document.querySelectorAll('[data-open="settings"]').forEach(b => b.classList.toggle('has-new', Save.data.seenLog !== CHANGELOG_LATEST)); }
   function openChangelog(fromPause) {

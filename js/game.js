@@ -177,6 +177,9 @@ const Game = (() => {
     paused = false;
     pStats = Save.playerStats();
     run = { kills: 0, ringouts: 0, hits: 0, essence: 0, essenceRemainder: 0, dmgTaken: 0, r: opts.r || 0, s: opts.s || 0, falls: 0 };
+    // mods: a modded run pays out nothing (see finish / quit); the Arena never runs modded
+    run.modded = mode !== 'duel' && mode !== 'tutorial' && Mods.active();
+    run.rules = run.modded ? Mods.rules() : null;
     // a trial element lasts this whole run (stage, Arena match or Endless run), then it's gone
     if (mode === 'stage' || mode === 'duel' || mode === 'endless' || mode === 'event') run.trial = Save.takeTrial();
     // armed Shop items are spent on a stage, an Endless run or an event stage (never the Arena)
@@ -215,8 +218,10 @@ const Game = (() => {
       endlessWaveNo = 0;
     }
     clearField();
+    if (run.rules && run.rules.lowGrav) run.twist = 'lowgrav';
     player = makePlayer();
     player.invuln = 1;
+    if (run.rules) { player.maxHp = Math.round(player.maxHp * run.rules.heroHp); player.hp = player.maxHp; }
     if (mode === 'tutorial') {
       const sp = islands[0];
       const dummy = spawnEnemyAt({ type: 'grunt', element: 'nature', d: 0 }, sp.x + 200, sp.top, true);
@@ -382,9 +387,10 @@ const Game = (() => {
       x, y: instant ? y : y - 520, facing: player && x > player.root.x ? -1 : 1, scale: (spec.scale || T.scale) * (spec.elite ? 1.2 : 1),
       kind: spec.type, el: spec.element, body, shade, accent: AURA[spec.element], weight: (spec.weight || T.weight) * (spec.elite ? 1.4 : 1),
       speed: T.speed * (1 + Math.min(spec.d, 1.2) * 0.3) * (spec.speedMul || 1), jumpV: 1000, maxJumps: spec.type === 'boss' ? 3 : 2,
-      hp: spec.hp || Math.round(stats.hp * (spec.hpMul || 1)),
+      hp: spec.hp || Math.round(stats.hp * (spec.hpMul || 1) * (run && run.rules ? run.rules.foeHp : 1)),
     });
     f.team = 'enemy';
+    if (spec.modName) f.modName = spec.modName;
     if (spec.elite) f.elite = true;
     if (spec.raider) f.raider = true;
     if (spec.hat) f.hat = spec.hat;
@@ -401,6 +407,7 @@ const Game = (() => {
   }
 
   function queueSpawn(spec, placement = null) {
+    if (run && run.modded) spec = Mods.swapFoe(spec);
     let isl, x;
     if (placement) {
       isl = placement.isl;
@@ -1316,7 +1323,8 @@ const Game = (() => {
     let dmg = o.dmg;
     if (att) dmg *= att.isPlayer ? pStats.dmgMul : att.ai && att.ai.rv ? att.ai.rv.dmgMul : att.ai ? att.ai.stats.dmgMul * (att.kind === 'boss' ? 0.5 : 0.66) : 1;   // enemy hit scaling (bosses much gentler)
     if (att && att.pact > 0) dmg *= att.pactMul;
-    if (o.el === 'tempo') dmg *= 1.25;   // Tempo hits 25% harder across its whole kit (incl. the rhythm finale)
+    if (o.el === 'tempo') dmg *= 1.25;
+    if (run && run.rules) dmg *= run.rules.allDmg;   // Tempo hits 25% harder across its whole kit (incl. the rhythm finale)
     if (o.crit) dmg *= 2;
     if (t.bouncy > 0) {
       // Rubber's Bounce Back: half damage, and the attacker is flung away
@@ -1499,17 +1507,17 @@ const Game = (() => {
     fx.ring(c.x, c.y, t.accent, 110, 0.5, 10);
     if (run) {
       run.kills++;
-      Save.data.stats.kills++;
+      if (!run.modded) Save.data.stats.kills++;
       const reward = t.ai && t.ai.rival ? 0 : (t.kind === 'boss' ? 25 : t.elite ? 12 : t.kind === 'brute' ? 4 : 2) + (t.status.gilded > 0 ? 5 : 0);   // golden foes pay out; Arena pays on the result screen
       const at = ringout && player ? player.center() : c;
-      grantEssence(reward + (ringout ? 1 : 0), clamp(at.x, 60, W - 60), clamp(at.y - 80, 60, H - 60));
+      if (!run.modded) grantEssence(reward + (ringout ? 1 : 0), clamp(at.x, 60, W - 60), clamp(at.y - 80, 60, H - 60));
     }
     Sfx.kill();
     hitstop = Math.max(hitstop, 0.08);
     shake = Math.max(shake, t.kind === 'boss' ? 24 : 10);
     if (t.kind === 'boss') {
-      if (!t.happytimeSent) { t.happytimeSent = true; Platform.happytime(); }
-      Sfx.boom(2); fx.ring(c.x, c.y, t.accent, 300, 0.9, 16); slowmo = 1.6; if (!(t.ai && t.ai.rival)) Save.data.stats.bosses++;
+      if (!t.happytimeSent && !(run && run.modded)) { t.happytimeSent = true; Platform.happytime(); }
+      Sfx.boom(2); fx.ring(c.x, c.y, t.accent, 300, 0.9, 16); slowmo = 1.6; if (!(t.ai && t.ai.rival) && !(run && run.modded)) Save.data.stats.bosses++;
       // the boss's reinforcements collapse with it
       if (mode === 'stage' || mode === 'event') {
         spawns.length = 0;
@@ -1570,7 +1578,7 @@ const Game = (() => {
     if (f.mode !== 'dead') {
       fx.text(clamp(f.root.x, 140, W - 140), H - 130, 'RING OUT!', '#ffd76a', 36, { dur: 1.2 });
       if (run) run.ringouts++;
-      Save.data.stats.ringouts++;
+      if (!(run && run.modded)) Save.data.stats.ringouts++;
       Sfx.ringout();
       kill(f, null, 0, 0, P.PELVIS, true);
     }
@@ -3228,6 +3236,14 @@ const Game = (() => {
       mode, won, canRevive: !won && !run.revived && mode !== 'duel' && !(run.ev && (run.ev.snowFell || run.ev.tut)), rival: run.rival || null, rounds: run.rounds || null, hpLeft: hpRatio, r: run.r, s: run.s, kills: run.kills, ringouts: run.ringouts, bestCombo: combo.best,
       essence: run.essence + Math.round(run.essenceRemainder || 0), stars: 0, unlocked: null, firstClear: false, best: false,
     };
+    if (run.modded) {
+      // modded: the result is shown, but nothing is recorded or paid
+      res.modded = true; res.essence = 0;
+      if (res.won && (mode === 'stage' || mode === 'event')) res.stars = hpRatio >= 0.65 && run.falls === 0 ? 3 : hpRatio >= 0.3 ? 2 : 1;
+      if (mode === 'endless') res.bestKills = Save.data.endlessBest;
+      hooks.onEnd && hooks.onEnd(res);
+      return;
+    }
     if (mode === 'stage' && res.won) {
       res.stars = hpRatio >= 0.65 && run.falls === 0 ? 3 : hpRatio >= 0.3 ? 2 : 1;
       const rec = Save.recordClear(run.r, run.s, res.stars);
@@ -3282,7 +3298,7 @@ const Game = (() => {
   }
 
   function quit() {
-    if (run && (state === 'play' || state === 'won' || state === 'lost')) {
+    if (run && !run.modded && (state === 'play' || state === 'won' || state === 'lost')) {
       Save.data.essence += run.essence + Math.round(run.essenceRemainder || 0);
       if (mode === 'endless' && run.kills > Save.data.endlessBest) Save.data.endlessBest = run.kills;
       Save.save();
@@ -5466,6 +5482,7 @@ const Game = (() => {
   };
 
   return {
+    modded: () => !!(run && run.modded),
     dev, init, resize, update, render, start, quit, revive, idleScene, hud, hooks, setShift, rivalTakeover,
     press, release, setKey, setJoy, setDirAim, setMouse, selectSlot, cycleSlot,
     startPreview, stopPreview, get previewing() { return !!preview; }, endRhythm, get rhythm() { return rhythmFreeze; },

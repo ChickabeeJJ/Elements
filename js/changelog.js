@@ -5,6 +5,11 @@
    NEW dot on the button (Save.data.seenLog holds the last version viewed).
    ========================================================================= */
 const CHANGELOG = [
+  { v: '2.5', date: '2026-12-16', title: 'Make It Yours', tag: 'mods', items: [
+    'New <b>Mods</b> tab in the Shop. Build your own elements (colours, emblem and three moves you can retune), custom enemies that join the waves, and rule sets like low gravity or glass cannons.',
+    'Turn mods on or off with one switch. Modded runs are just for fun: they earn no gems, stars, quest progress or trophies, and the Arena stays closed until mods are off.',
+    'A <b>Community</b> tab with featured mods, and share codes so you can swap creations with friends. Every name and code is checked before it can be saved or installed.',
+  ] },
   { v: '2.4', date: '2026-12-15', title: 'Ink & Candy', tag: 'elements', items: [
     'Two new elements: <b>Candy</b> (gumball volleys, Sugar Rush, Sprinkle Storm) and <b>Ink</b> (splashing Ink Blots, Brush Stroke, confusing Ink Pools).',
     'Two new chapters: <b>11 Sugarcrest</b>, a pastel candyland ruled by Queen Gumdrop, and the finale <b>12 The Inkwell</b>, a night drawn in ink. The campaign now has 96 stages.',
