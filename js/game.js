@@ -96,7 +96,7 @@ const Game = (() => {
 
   function setRealm(i) {
     const def = typeof i === 'object' ? i : null;
-    realmIdx = def ? 3 : i; realm = def || REALMS[i];   // the Winterfest realm borrows Frostpeak's music
+    realmIdx = def ? (def.musicIdx ?? 3) : i; realm = def || REALMS[i];   // the Winterfest realm borrows Frostpeak's music
     amb.setRealm(realm, view);
     Sfx.setRealm(realmIdx);
     hooks.onRealm && hooks.onRealm(realmIdx);
@@ -112,22 +112,27 @@ const Game = (() => {
     const ground = Math.max(...a.isl.map(d => d[1]));
     islands = a.isl.map(([x, y, w, motion, extra], i) => {
       const W = Math.max(ISLAND_MIN_W, w);
-      return new Island(x, y, W, { seed: 101 + i * 37 + realmIdx * 11 + variant * 7919, motion, rows: extra && extra.rows, depth: y < ground - 60 ? Math.min(110, W * 0.3 + 50) : 0 });
+      return new Island(x, y, W, { seed: (extra && extra.seed) || 101 + i * 37 + realmIdx * 11 + variant * 7919, motion, rows: extra && extra.rows, depth: y < ground - 60 ? Math.min(110, W * 0.3 + 50) : 0 });
     });
   }
 
   const arenaNamed = n => ARENAS.find(a => a.name === n) || ARENAS[0];
-  function spawnPoint() { const m = islands[0]; return { x: m.x, y: m.top }; }
+  // a modded map puts the hero where its maker chose; everywhere else it's the main island
+  function spawnPoint() {
+    const h = stageDef && stageDef.heroAt, hi = h && islands[h.i];
+    if (hi) return { x: hi.x + h.x, y: hi.top, isl: hi, exact: true };
+    const m = islands[0]; return { x: m.x, y: m.top, isl: m };
+  }
 
   function makePlayer() {
     const sp = spawnPoint();
     const f = new Fighter({
-      x: sp.x - 120, y: sp.y, facing: 1, isPlayer: true, scale: 1.05, body: Cosmetics.colour().body, shade: Cosmetics.shadeOf(Cosmetics.colour().body),
+      x: sp.exact ? sp.x : sp.x - 120, y: sp.y, facing: 1, isPlayer: true, scale: 1.05, body: Cosmetics.colour().body, shade: Cosmetics.shadeOf(Cosmetics.colour().body),
       hp: pStats.hp, speed: 380 * pStats.speedMul, jumpV: 1060 * pStats.jumpMul, maxJumps: 2, weight: 1,
     });
     f.hat = Cosmetics.hat();
     if (run && run.twist === 'lowgrav') f.gMul = LOWGRAV;
-    f.root.grounded = true; f.root.plat = islands[0];
+    f.root.grounded = true; f.root.plat = sp.isl;
     f.team = 'player';
     f.loadout = Save.loadout();
     if (run && run.trial) f.loadout = [run.trial].concat(f.loadout.filter(id => id !== run.trial)).slice(0, 3);   // ad trial leads
@@ -155,12 +160,12 @@ const Game = (() => {
     eruptions = []; walls = []; mines = []; resonances = []; dragons = []; lavas = []; coils = []; links = []; pianos = []; blasts = []; rhythmFreeze = false; pads = []; grasps = []; slots = []; geysers = []; clips = []; errors = []; glitchFx = 0;
     timeScale = 1; slowmo = 0; hitstop = 0; shake = 0; hurtFlash = 0; healFlash = 0; acc = 0;
     combo.n = 0; combo.t = 0; combo.best = 0;
-    input.attack = false; input.queued = {}; vineSwing = null; enemyVines = [];
+    input.attack = false; input.queued = {}; vineSwing = null; enemyVines = []; booms = [];
   }
 
   /* menu backdrop: the hero shows off moves against a sparring dummy */
   function idleScene(r) {
-    state = 'idle'; mode = null; paused = false; run = null; preview = null;
+    state = 'idle'; mode = null; paused = false; run = null; preview = null; stageDef = null;
     setRealm(r);
     pStats = Save.playerStats();
     buildArena(arenaNamed('Crossing'));
@@ -178,14 +183,21 @@ const Game = (() => {
     pStats = Save.playerStats();
     run = { kills: 0, ringouts: 0, hits: 0, essence: 0, essenceRemainder: 0, dmgTaken: 0, r: opts.r || 0, s: opts.s || 0, falls: 0 };
     // mods: a modded run pays out nothing (see finish / quit); the Arena never runs modded
-    run.modded = mode !== 'duel' && mode !== 'tutorial' && Mods.active();
+    run.modded = mode !== 'duel' && mode !== 'tutorial' && (Mods.active() || !!opts.map);   // a modded map is always a modded run
     run.rules = run.modded ? Mods.rules() : null;
     // a trial element lasts this whole run (stage, Arena match or Endless run), then it's gone
-    if (mode === 'stage' || mode === 'duel' || mode === 'endless' || mode === 'event') run.trial = Save.takeTrial();
+    if (!run.modded && (mode === 'stage' || mode === 'duel' || mode === 'endless' || mode === 'event')) run.trial = Save.takeTrial();
     // armed Shop items are spent on a stage, an Endless run or an event stage (never the Arena)
-    run.items = mode === 'stage' || mode === 'endless' || mode === 'event' ? Cosmetics.consume() : [];
+    run.items = !run.modded && (mode === 'stage' || mode === 'endless' || mode === 'event') ? Cosmetics.consume() : [];   // modded play never spends items
     applyItems(run.items);
-    if (mode === 'stage') {
+    if (mode === 'stage' && opts.map) {
+      // a player-made map: its islands, theme, scenery, gadgets, spawn points and waves
+      stageDef = Mods.mapStage(opts.map);
+      run.twist = 'none';
+      setRealm(stageDef.realmDef);
+      buildArena(stageDef.arena, 0);
+      waveIdx = -1;
+    } else if (mode === 'stage') {
       stageDef = buildStage(opts.r, opts.s);
       run.twist = stageDef.twist || 'none';
       setRealm(opts.r);
@@ -399,15 +411,16 @@ const Game = (() => {
     if (spec.frenzy || spec.speedMul > 1) f.frenzy = true;
     if (run && run.twist === 'lowgrav') f.gMul = LOWGRAV;
     f.ai = { stats, thinkT: 0.6, kit: enemyKit(spec.element, spec.type, realm.id), boss: spec.boss || null, rival: !!spec.rival, summoned: 0, d: spec.d, jumpCd: 0 };
+    if (spec.traits && spec.traits.length) setupTraits(f, spec);
     if (instant) { f.root.grounded = true; f.root.plat = islands.find(i => x >= i.left && x <= i.right && Math.abs(i.top - y) < 4) || null; }
     else { f.root.grounded = false; f.root.vy = 600; f.root.ghostTo = isl || null; }
     enemies.push(f);
-    if (spec.type === 'boss') { hooks.onBoss && hooks.onBoss(f); shake = Math.max(shake, 12); Sfx.boom(1.5); }
+    if (spec.type === 'boss' || f.traitBoss) { hooks.onBoss && hooks.onBoss(f); shake = Math.max(shake, 12); Sfx.boom(1.5); }
     return f;
   }
 
   function queueSpawn(spec, placement = null) {
-    if (run && run.modded) spec = Mods.swapFoe(spec);
+    if (run && run.modded && !(stageDef && stageDef.custom)) spec = Mods.swapFoe(spec);   // a map's waves are exactly as authored
     let isl, x;
     if (placement) {
       isl = placement.isl;
@@ -430,6 +443,18 @@ const Game = (() => {
   // cannot accidentally cluster at the same rough spawn spot.
   function queueSpawnWave(specs) {
     if (!specs.length) return;
+    // a modded map's foes come out of the spawn points their maker picked; several at one point spread out
+    const pts = stageDef && stageDef.spawnPts;
+    if (pts) {
+      const fixed = specs.filter(sp => sp.sp >= 0 && pts[sp.sp] && islands[pts[sp.sp].i]);
+      const at = {};
+      for (const spec of fixed) {
+        const P = pts[spec.sp], isl = islands[P.i], k = at[spec.sp] = (at[spec.sp] || 0) + 1;
+        queueSpawn(spec, { isl, x: isl.x + P.x + (k % 2 ? 1 : -1) * Math.floor(k / 2) * 52 });
+      }
+      specs = specs.filter(sp => !fixed.includes(sp));
+      if (!specs.length) return;
+    }
     if (specs.some(spec => spec.type === 'boss')) {
       specs.forEach(spec => queueSpawn(spec));
       return;
@@ -1350,6 +1375,7 @@ const Game = (() => {
     }
     if (t.isPlayer) dmg *= pStats.armor;
     else if (t.ai && t.ai.rv) dmg *= t.ai.rv.armor;
+    if (t.traits) { dmg = traitDefend(att, t, o, dmg); if (dmg < 0) return; }
     if (t.shield > 0) {
       const ab = Math.min(t.shield, dmg);
       t.shield -= ab; dmg -= ab;
@@ -1365,6 +1391,7 @@ const Game = (() => {
     }
     t.hp -= dmg;
     if (t.dummy) t.hp = t.maxHp;   // the Testing dummy never runs out of health
+    if (att && att.traits && att.traits.has('vampiric') && dmg > 0 && att.alive) heal(att, dmg * 0.5);
     t.flash = 1;
     if (att && att.pact > 0 && dmg > 0) heal(att, dmg * att.pactLeech);
     // spirit link: part of the hit echoes into every other linked foe
@@ -1408,6 +1435,7 @@ const Game = (() => {
     let K = o.knock;
     K *= t.ai && t.ai.rv ? t.ai.rv.knockMul : enemyTarget ? 1 + (1 - clamp(t.hp / t.maxHp, 0, 1)) * 0.9 : pStats.knockMul;
     K /= t.weight;
+    if (t.traits && t.traits.has('armored')) K *= 0.6;
     if (t.kind === 'boss' && t.root.plat) {
       // bosses brace against the drop: knockback toward a nearby edge is softened
       const p = t.root.plat, out = o.dirX > 0 ? p.right - t.root.x : t.root.x - p.left;
@@ -1525,8 +1553,175 @@ const Game = (() => {
       }
     }
     if (run && run.ev) eventKill(t, c);
+    if (t.traits) traitDeath(t, c, ringout);
     hooks.onKill && hooks.onKill(t, ringout);
     if (state === 'play' && aliveEnemies().length === 0 && spawns.length === 0) waveCleared();
+  }
+
+  /* ---------------------------------------------- mod enemy traits
+     Custom enemies can carry up to three traits (js/mods.js TRAITS). */
+  const TRAIT_COL = { armored: '#c9d2e0', regen: '#9ae66e', explosive: '#ff8a3d', splitter: '#8dfc9a', blinker: '#b9a6ff', vampiric: '#ff2e4d', berserk: '#ff5a5a', shielded: '#9fd8ff', summoner: '#ffd76a', heavy: '#8d877b', floaty: '#e6fff7', thorns: '#6fbf2e', ghost: '#d8dcff', boss: '#ffcf4a' };
+  let booms = [];
+  function setupTraits(f, spec) {
+    const T = f.traits = new Set(spec.traits);
+    f.spec = spec;
+    f.trT = { blink: rand(3, 5), summon: rand(4, 6), regen: 0, bubble: 0, warp: null };
+    if (T.has('heavy')) f.weight *= 2.2;
+    if (T.has('floaty')) f.gMul = LOWGRAV;
+    if (T.has('shielded')) f.bubble = 1;
+    if (T.has('boss')) { f.traitBoss = true; if (!f.ai.boss) f.ai.boss = { name: spec.modName || 'Modded Boss', title: 'MODDED BOSS' }; }
+  }
+  // a hit on a trait foe: the damage that gets through, or -1 when the hit is cancelled
+  function traitDefend(att, t, o, dmg) {
+    const T = t.traits;
+    t.trT.regen = 2.2;   // regeneration waits for a quiet moment
+    if (T.has('ghost') && Math.random() < 0.25) { if (!o.quiet) fx.text(o.px, o.py - 40, 'MISS', '#d8dcff', 18, { dur: 0.5 }); return -1; }
+    if (T.has('shielded') && t.bubble >= 1) {
+      t.bubble = 0; t.trT.bubble = 6;
+      const c = t.center(); fx.ring(c.x, c.y, '#9fd8ff', 90 * t.s, 0.35, 8); fx.burst(c.x, c.y, '#d9f5ff', 16, 260); Sfx.shield();
+      return -1;
+    }
+    if (T.has('armored')) { dmg *= 0.65; if (!o.quiet) fx.burst(o.px, o.py, '#c9d2e0', 5, 200, { kind: 'spark' }); }
+    if (T.has('thorns') && att && att !== t && att.alive && !att.decor && o.mv && o.mv.kind === 'melee') {
+      const ac = att.center();
+      applyHit(null, att, { mv: null, el: 'none', dmg: Math.max(2, dmg * 0.3), knock: 220, lift: 0.2, dirX: Math.sign(att.root.x - t.root.x) || 1, dirY: 0, idx: P.PELVIS, px: ac.x, py: ac.y, quiet: true });
+      fx.burst(ac.x, ac.y, '#6fbf2e', 10, 220, { kind: 'shard' });
+    }
+    return dmg;
+  }
+  function traitTick(dt) {
+    for (const e of enemies) {
+      if (!e.traits || !e.alive || e.decor) continue;
+      const T = e.traits, S = e.trT, c = e.center();
+      S.regen = Math.max(0, S.regen - dt);
+      if (T.has('regen') && S.regen <= 0 && e.hp < e.maxHp) {
+        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.04 * dt);
+        if (Math.random() < dt * 8) fx.add({ x: c.x + rand(-20, 20), y: c.y + rand(-30, 30), vy: -rand(40, 90), color: '#9ae66e', size: rand(3, 5), life: 0.5 });
+      }
+      if (T.has('shielded') && e.bubble < 1) { S.bubble -= dt; if (S.bubble <= 0) { e.bubble = 1; fx.ring(c.x, c.y, '#9fd8ff', 70 * e.s, 0.3, 5); } }
+      if (T.has('berserk') && !e.rage && e.hp < e.maxHp * 0.4) {
+        e.rage = true; e.speed *= 1.4; e.ai.stats.cdMul *= 0.65; e.ai.stats.think *= 0.7;
+        fx.ring(c.x, c.y, '#ff3d3d', 110, 0.4, 8); fx.text(c.x, c.y - 90, 'BERSERK!', '#ff5a5a', 20, { dur: 0.8 }); Sfx.boom(0.6);
+      }
+      if (e.mode !== 'active' || counting() || state !== 'play') continue;
+      // Blinker: a portal opens next to the hero first, so the jump is fair
+      if (T.has('blinker') && player && player.alive) {
+        if (S.warp) {
+          S.warp.t -= dt;
+          if (S.warp.t <= 0) {
+            fx.burst(c.x, c.y, '#b9a6ff', 18, 260); teleport(e, S.warp.x, S.warp.y - 6);
+            fx.burst(S.warp.x, S.warp.y - 60, '#b9a6ff', 18, 260); Sfx.blink(); e.ai.thinkT = Math.max(e.ai.thinkT, 0.3); S.warp = null;
+          }
+        } else if ((S.blink -= dt) <= 0) {
+          S.blink = rand(4.5, 6.5);
+          const pl = player.root.plat;
+          if (pl && Math.abs(player.root.x - e.root.x) > 220) {
+            const side = player.root.x - pl.left > pl.right - player.root.x ? -1 : 1;
+            const x = clamp(player.root.x + side * 110, pl.left + 30, pl.right - 30);
+            S.warp = { x, y: pl.top, t: 0.6 };
+          }
+        }
+      }
+      if (T.has('summoner') && (S.summon -= dt) <= 0) {
+        S.summon = rand(7, 9);
+        if (enemies.filter(x => x.alive && x.minionOf === e).length < 2 && aliveEnemies().length < 12) {
+          const isl = e.root.plat || nearestIsland(e.root.x);
+          const x = clamp(e.root.x + rand(-90, 90), isl.left + 30, isl.right - 30);
+          const m = spawnEnemyAt({ type: 'grunt', element: e.el, d: (e.ai.d || 0.3) * 0.8, hpMul: 0.4, scale: ENEMY_TYPES.grunt.scale * 0.72, speedMul: 1.15 }, x, isl.top, false, isl);
+          m.minionOf = e;
+          fx.ring(c.x, c.y, '#ffd76a', 80, 0.35, 6); fx.text(c.x, c.y - 90, 'MINIONS!', '#ffd76a', 18, { dur: 0.7 }); Sfx.portal();
+        }
+      }
+    }
+    // Explosive: a short, glowing fuse, then the blast
+    for (const b of booms) {
+      b.t -= dt;
+      if (b.t <= 0) {
+        nova(b.owner, b.x, b.y, { radius: b.r, dmg: 20, knock: 700, lift: 0.8 }, b.el);
+        fx.burst(b.x, b.y, '#ff8a3d', 30, 420); fx.ring(b.x, b.y, '#ffcf5a', b.r, 0.45, 12);
+        shake = Math.max(shake, 14); Sfx.boom(1.2);
+      }
+    }
+    booms = booms.filter(b => b.t > 0);
+  }
+  function traitDeath(t, c, ringout) {
+    const T = t.traits;
+    if (T.has('explosive') && !ringout) booms.push({ x: c.x, y: c.y, t: 0.7, r: 150 * t.s, el: t.el, owner: t });
+    if (T.has('splitter') && !ringout && !t.splitChild) {
+      for (const d of [-1, 1]) {
+        const spec = Object.assign({}, t.spec, { traits: t.spec.traits.filter(x => x !== 'splitter' && x !== 'boss'), hpMul: (t.spec.hpMul || 1) * 0.35, scale: (t.spec.scale || ENEMY_TYPES[t.spec.type].scale) * 0.7, boss: null });
+        const f = spawnEnemyAt(spec, c.x + d * 26, c.y, true);
+        f.splitChild = true; f.root.grounded = false; f.root.plat = null; f.root.vx = d * 320; f.root.vy = -520; f.invuln = 0.35;
+      }
+      fx.burst(c.x, c.y, '#8dfc9a', 20, 300); Sfx.splash();
+    }
+  }
+  function drawTraitFx(c) {
+    for (const e of enemies) {
+      if (!e.traits || !e.alive || e.decor) continue;
+      const ce = e.center();
+      if (e.bubble >= 1) {
+        const r = 62 * e.s + Math.sin(time * 4) * 2;
+        c.fillStyle = 'rgba(159,216,255,0.16)'; c.strokeStyle = 'rgba(217,245,255,0.75)'; c.lineWidth = 2.5;
+        c.beginPath(); c.arc(ce.x, ce.y - 6, r, 0, TAU); c.fill(); c.stroke();
+        c.fillStyle = 'rgba(255,255,255,0.7)'; c.beginPath(); c.ellipse(ce.x - r * 0.4, ce.y - 6 - r * 0.45, r * 0.2, r * 0.1, -0.7, 0, TAU); c.fill();
+      }
+      if (e.rage) { c.globalCompositeOperation = 'lighter'; Glow.draw(c, '#ff3d3d', ce.x, ce.y, 80 * e.s, 0.35 + Math.sin(time * 10) * 0.1); c.globalCompositeOperation = 'source-over'; }
+      const w = e.trT.warp;
+      if (w) {
+        const k = 1 - w.t / 0.6;
+        c.strokeStyle = rgba('#b9a6ff', 0.4 + k * 0.5); c.lineWidth = 3;
+        c.beginPath(); c.ellipse(w.x, w.y - 60, 22 + k * 10, 50 + k * 14, 0, 0, TAU); c.stroke();
+        c.globalCompositeOperation = 'lighter'; Glow.draw(c, '#b9a6ff', w.x, w.y - 60, 60, 0.3 + k * 0.4); c.globalCompositeOperation = 'source-over';
+      }
+    }
+    for (const b of booms) {
+      const k = 1 - b.t / 0.7;
+      c.strokeStyle = rgba('#ff5a3d', 0.4 + k * 0.5); c.lineWidth = 3; c.setLineDash([10, 8]);
+      c.beginPath(); c.arc(b.x, b.y, b.r, 0, TAU); c.stroke(); c.setLineDash([]);
+      c.globalCompositeOperation = 'lighter'; Glow.draw(c, '#ff8a3d', b.x, b.y, 40 + k * 60, 0.5 + k * 0.4); c.globalCompositeOperation = 'source-over';
+    }
+  }
+  // a modded foe's name over its bar, with one coloured pip per trait
+  function drawModTag(c, e, y) {
+    const x = e.head().x, T = e.traits ? [...e.traits] : [];
+    c.font = '800 12px Rubik, sans-serif'; c.textAlign = 'center'; c.lineJoin = 'round';
+    c.strokeStyle = 'rgba(20,18,28,0.85)'; c.lineWidth = 3.5; c.fillStyle = '#f1f3f8';
+    const ty = y - (T.length ? 16 : 6);
+    c.strokeText(e.modName, x, ty); c.fillText(e.modName, x, ty);
+    T.forEach((t, i) => {
+      const px = x + (i - (T.length - 1) / 2) * 12;
+      c.fillStyle = 'rgba(20,18,28,0.85)'; c.beginPath(); c.arc(px, y - 7, 5.5, 0, TAU); c.fill();
+      c.fillStyle = TRAIT_COL[t] || '#fff'; c.beginPath(); c.arc(px, y - 7, 3.6, 0, TAU); c.fill();
+    });
+  }
+
+  /* ---------------------------------------------- modded map gadgets */
+  function mapTick(dt) {
+    const M = stageDef && stageDef.map;
+    if (!M || !M.gadgets.length || !run) return;
+    const used = run.gUsed = run.gUsed || [];
+    const fs = player ? enemies.concat([player]) : enemies;
+    M.gadgets.forEach((g, k) => {
+      used[k] = Math.max(0, (used[k] || 0) - dt * 1.5);
+      const isl = islands[g.i];
+      if (!isl) return;
+      const gx = isl.x + g.x, half = MapKit.GADGETS[g.t].w / 2;
+      for (const f of fs) {
+        if (!f.alive || f.decor || f.mode !== 'active' || !f.root.grounded || f.root.plat !== isl || Math.abs(f.root.x - gx) > half) continue;
+        if (g.t === 'pad') {
+          f.root.vy = -1550; f.root.grounded = false; f.root.plat = null; used[k] = 0.3;
+          fx.ring(gx, isl.top - 10, '#7fe0ff', 60, 0.3, 6); fx.burst(gx, isl.top - 6, '#c9f2ff', 10, 260); Sfx.jump();
+        } else if (g.t === 'spring') {
+          if (f.hp < f.maxHp) { f.hp = Math.min(f.maxHp, f.hp + (f.isPlayer ? 9 : 5) * dt); if (Math.random() < dt * 10) fx.add({ x: f.root.x + rand(-20, 20), y: f.root.y - rand(20, 90), vy: -rand(40, 90), color: '#7dffb0', size: rand(3, 5), life: 0.5 }); }
+        } else if (g.t === 'spikes' && !(f.spikeT > 0)) {
+          f.spikeT = 0.7;
+          applyHit(null, f, { mv: null, el: 'none', dmg: 8, knock: 440, lift: 1.1, dirX: Math.sign(f.root.x - gx) || 1, dirY: -1, idx: P.PELVIS, px: f.root.x, py: f.root.y - 20 });
+          fx.burst(f.root.x, f.root.y - 10, '#e5484d', 10, 240, { kind: 'spark' });
+        }
+      }
+    });
+    for (const f of fs) if (f.spikeT > 0) f.spikeT -= dt;
   }
 
   function grantEssence(n, x, y) {
@@ -1717,6 +1912,7 @@ const Game = (() => {
     if (mv.style === 'bolt') fx.burst(x, y, '#fff27a', 10, 300, { kind: 'spark' });
     if (mv.style === 'ink') { fx.burst(x, y, '#1a1d4a', 14, 300, { kind: 'drop', add: false }); fx.burst(x, y, '#7b8bff', 6, 200, { kind: 'drop', add: false }); }
     if (mv.style === 'gumball') fx.burst(x, y, p.gum || '#ff9ecf', 8, 220, { kind: 'drop', add: false });
+    if (MODFX.impact[mv.style]) MODFX.impact[mv.style](p, x, y, fx, ELEMENT_BY_ID[p.el] || NEUTRAL);
   }
 
   function chainFrom(p, first, mv) {
@@ -1741,6 +1937,7 @@ const Game = (() => {
 
   function emitTrail(p) {
     const r = Math.random();
+    if (MODFX.emit[p.mv.style]) { MODFX.emit[p.mv.style](p, fx, r, ELEMENT_BY_ID[p.el] || NEUTRAL); return; }
     switch (p.mv.style) {
       case 'glitch': if (r < 0.9) fx.add({ kind: 'pixel', x: (p.gx ?? p.x) + rand(-10, 10), y: (p.gy ?? p.y) + rand(-10, 10), color: pick(['#ff4fe1', '#19d3ff', '#ffffff']), size: rand(3, 7), life: rand(0.15, 0.3), add: false }); break;
       case 'dragonfire': for (let i = 0; i < 2; i++) fx.add({ kind: 'ember', x: p.x + rand(-8, 8), y: p.y + rand(-8, 8), vx: p.vx * 0.15 + rand(-40, 40), vy: rand(-90, -20), color: pick(['#ffcf5a', '#ff8a3d', '#ff5a1f']), size: rand(7, 12), life: rand(0.25, 0.4), drag: 2 }); break;
@@ -3238,7 +3435,8 @@ const Game = (() => {
     };
     if (run.modded) {
       // modded: the result is shown, but nothing is recorded or paid
-      res.modded = true; res.essence = 0;
+      res.modded = true; res.essence = 0; res.canRevive = false;
+      res.custom = stageDef && stageDef.custom ? { id: stageDef.mapId, name: stageDef.name } : null;
       if (res.won && (mode === 'stage' || mode === 'event')) res.stars = hpRatio >= 0.65 && run.falls === 0 ? 3 : hpRatio >= 0.3 ? 2 : 1;
       if (mode === 'endless') res.bestKills = Save.data.endlessBest;
       hooks.onEnd && hooks.onEnd(res);
@@ -4082,6 +4280,8 @@ const Game = (() => {
     for (const isl of islands) isl.update(dt);
     playerControl(dt);
     for (const e of enemies) if (e.ai) { updateAI(e, dt); aiAir(e); }
+    traitTick(dt);
+    mapTick(dt);
     const fighters = player ? enemies.concat([player]) : enemies;
     for (const f of fighters) {
       if (f.gone) continue;
@@ -4312,6 +4512,8 @@ const Game = (() => {
 
   function render() {
     const c = ctx;
+    // a mod element can be switched off or deleted while still worn: fall back to the loadout
+    if (player && player.el !== 'none' && !ELEMENT_BY_ID[player.el]) setPlayerElement(player, Save.loadout().find(id => ELEMENT_BY_ID[id]) || ELEMENTS[0].id, true);
     c.setTransform(1, 0, 0, 1, 0, 0);
     const pxScale = Math.min(view.scale * dpr, 1.5);
     const bg = Backdrop.render(realm, view, pxScale);
@@ -4336,6 +4538,7 @@ const Game = (() => {
     amb.drawBack(c, view, time);
     for (const z of zones) drawZone(c, z, true);
     for (const isl of islands) isl.draw(c, realm, time);
+    if (stageDef && stageDef.map) MapKit.drawWorld(c, stageDef.map, islands, time, run && run.gUsed);
     for (const z of zones) drawZone(c, z, false);
     for (const s of spawns) drawPortal(c, s, worldTop);
     for (const p of pickups) drawPickup(c, p);
@@ -4345,7 +4548,11 @@ const Game = (() => {
     c.globalCompositeOperation = 'source-over';
 
     for (const e of enemies) if (!e.alive && !e.gone) e.draw(c, time);
-    for (const e of enemies) if (e.alive) e.draw(c, time);
+    for (const e of enemies) if (e.alive) {
+      if (e.traits && e.traits.has('ghost')) c.globalAlpha = 0.5 + Math.sin(time * 9 + e.root.x * 0.01) * 0.2;
+      e.draw(c, time); c.globalAlpha = 1;
+    }
+    drawTraitFx(c);
     if (player && !player.gone) { player.draw(c, time); drawSwipe(c, player); drawMeleeWeapon(c, player); }
     for (const e of enemies) if (e.alive) { drawSwipe(c, e); drawMeleeWeapon(c, e); }
 
@@ -4364,7 +4571,7 @@ const Game = (() => {
     drawEventWorld(c);
     fx.draw(c);
     if (dev.cinematic) { amb.drawFront(c, view, time); c.setTransform(dpr, 0, 0, dpr, 0, 0); return; }
-    for (const e of enemies) if (e.alive && !e.decor && e.kind !== 'boss') drawEnemyBar(c, e);
+    for (const e of enemies) if (e.alive && !e.decor && e.kind !== 'boss' && !e.traitBoss) drawEnemyBar(c, e);
     if (player && player.alive && state !== 'idle') drawPlayerMarker(c);
     for (const e of enemies) if (e.alive && e.action && !e.action.fired && !e.decor) drawTelegraph(c, e);
     if (player && player.alive && state === 'play' && input.mouse) drawReticle(c);
@@ -4376,6 +4583,7 @@ const Game = (() => {
     drawEventScreen(c);
     if (cam.z > 1.001 && state === 'play') drawOffscreen(c);
     drawVignettes(c);
+    if (stageDef && stageDef.map && state !== 'idle') MapKit.drawGrade(c, view.cw, view.ch, stageDef.map.grade);
   }
 
   // edge arrows for foes outside the zoomed camera
@@ -4696,7 +4904,7 @@ const Game = (() => {
       c.strokeStyle = rgba('#b9a6ff', 0.85); c.lineWidth = 3; c.setLineDash([8, 6]);
       c.beginPath(); c.moveTo(h.x, h.y); c.lineTo(p.x, p.y); c.stroke(); c.setLineDash([]);
     }
-    if (tr.length >= 4 && !['cyclone', 'halo', 'sonic', 'hook', 'fly', 'dragonfire', 'bubble', 'soundwave', 'coin', 'card', 'needle', 'glitch', 'grit', 'ink', 'gumball', 'sprinkle'].includes(st)) {
+    if (tr.length >= 4 && !['cyclone', 'halo', 'sonic', 'hook', 'fly', 'dragonfire', 'bubble', 'soundwave', 'coin', 'card', 'needle', 'glitch', 'grit', 'ink', 'gumball', 'sprinkle'].includes(st) && !MODFX.has(st)) {
       c.globalCompositeOperation = 'lighter';
       c.strokeStyle = rgba(el.deep, st === 'bolt' ? 0.9 : 0.4); c.lineWidth = st === 'bolt' ? 5 : p.r * 0.9; c.lineCap = 'round';
       c.beginPath(); c.moveTo(tr[0], tr[1]);
@@ -4938,6 +5146,7 @@ const Game = (() => {
         break;
       }
       default:
+        if (MODFX.has(st)) { MODFX.draw[st](c, p, time, el); break; }   // workshop (mod-only) attacks
         c.globalCompositeOperation = 'lighter'; Glow.draw(c, el.deep, 0, 0, p.r * 3, 0.9); c.globalCompositeOperation = 'source-over';
         c.fillStyle = el.color; c.beginPath(); c.arc(0, 0, p.r, 0, TAU); c.fill();
     }
@@ -5379,6 +5588,7 @@ const Game = (() => {
   }
   function drawEnemyBar(c, e) {
     const y = drawHeadBar(c, e, e.elite ? '#ffcf4a' : '#e5484d', 50 * Math.max(1, e.s * 0.9));
+    if (e.modName) drawModTag(c, e, y);
     if (e.elite) {   // a small crown over the Elite's bar
       const x = e.head().x, yy = y - 10;
       c.fillStyle = '#ffcf4a'; c.strokeStyle = 'rgba(20,18,28,0.85)'; c.lineWidth = 3; c.lineJoin = 'round';
@@ -5446,7 +5656,7 @@ const Game = (() => {
   /* ------------------------------------------------------------- api */
   function hud() {
     if (!player) return null;
-    const boss = enemies.find(e => (e.kind === 'boss' || (e.ai && e.ai.rival)) && e.alive && !e.decor);
+    const boss = enemies.find(e => (e.kind === 'boss' || e.traitBoss || (e.ai && e.ai.rival)) && e.alive && !e.decor);
     const kit = ELEMENT_BY_ID[player.el].moves;
     return {
       hp: Math.max(0, player.hp), maxHp: player.maxHp, shield: player.shield, el: player.el, elIdx: player.elIdx, loadout: player.loadout,

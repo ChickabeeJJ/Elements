@@ -672,7 +672,7 @@ class Fighter {
     ctx.beginPath(); ctx.arc(pts[P.FHAND].x, pts[P.FHAND].y, 5.8 * s, 0, TAU); ctx.fill();
     if (this.isPlayer && this.alive && this.el !== 'none') {
       ctx.globalCompositeOperation = 'lighter';
-      if (!(this.stopT > 0)) Glow.draw(ctx, AURA[this.el], pts[P.FHAND].x, pts[P.FHAND].y, 16 * s, 0.55);
+      if (!(this.stopT > 0)) Glow.draw(ctx, AURA[this.el] || '#ffffff', pts[P.FHAND].x, pts[P.FHAND].y, 16 * s, 0.55);
       ctx.globalCompositeOperation = 'source-over';
     }
 

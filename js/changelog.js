@@ -5,6 +5,14 @@
    NEW dot on the button (Save.data.seenLog holds the last version viewed).
    ========================================================================= */
 const CHANGELOG = [
+  { v: '2.6', date: '2026-12-16', title: 'Build Your Own Stage', tag: 'mods', items: [
+    'A full <b>Map Maker</b> in Mods. Place and resize islands, make them bob, slide or orbit, then set your hero start and numbered enemy spawn points.',
+    'Dress your map with 21 props (trees, lamps, torches, campfires, crystals and more), launch pads, healing springs and spike traps. Pick a theme, palette, weather and colour grade.',
+    'Build your own waves: choose which foe, its element, how many, and which spawn point. Your own modded enemies can join any wave. Play maps from the Mods menu or the new <b>Modded Maps</b> button in Stages.',
+    'Modded enemies get <b>traits</b>: armored, regenerating, explosive, splitter, blinker, vampiric, shielded, summoner, ghost, boss and more (up to three each).',
+    '14 new <b>Workshop</b> main attacks to build elements from, like shurikens, a boomerang chakram, homing wisps, paper planes, a plasma orb and a cannonball.',
+    'Mods are now a one-time unlock for 7,500 gems. Map layouts are checked for offensive shapes before they can be saved or installed.',
+  ] },
   { v: '2.5', date: '2026-12-16', title: 'Make It Yours', tag: 'mods', items: [
     'New <b>Mods</b> tab in the Shop. Build your own elements (colours, emblem and three moves you can retune), custom enemies that join the waves, and rule sets like low gravity or glass cannons.',
     'Turn mods on or off with one switch. Modded runs are just for fun: they earn no gems, stars, quest progress or trophies, and the Arena stays closed until mods are off.',

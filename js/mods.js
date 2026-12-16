@@ -2,11 +2,15 @@
 /* =========================================================================
    Mods: player-made content that runs on top of the game.
 
-   A mod is one of three kinds:
+   Mods unlock once, for UNLOCK_COST gems (Shop → Mods).
+
+   A mod is one of four kinds:
      element  a custom element: name, colours, emblem and three moves picked
               from the existing roster and retuned within safe limits
      enemy    a custom foe that joins stage and Endless waves
      rules    match rules: hero / foe health, foe damage, low gravity
+     map      a whole stage: islands, scenery, gadgets, spawn points and
+              waves (see js/mapkit.js and js/mapmaker.js)
 
    While mods are switched on, play pays out nothing: no gems, stars, quest
    or event progress, trophies or bests (see Mods.active()).
@@ -79,7 +83,8 @@ const ModGuard = (() => {
 
 /* ------------------------------------------------------------ mods */
 const Mods = (() => {
-  const LIMITS = { mods: 24, elements: 8 };
+  const LIMITS = { mods: 32, elements: 8, maps: 12 };
+  const UNLOCK_COST = 7500;
   const RANGE = {
     dmg: [50, 200], cd: [50, 200], size: [60, 160], speed: [60, 150], knock: [50, 200],
     hp: [50, 300], foeDmg: [50, 200], scale: [80, 140], move: [70, 150], rate: [10, 100],
@@ -87,7 +92,25 @@ const Mods = (() => {
   };
   const clampPct = (k, v) => { const [a, b] = RANGE[k]; v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 100; };
   const HEX = /^#[0-9a-f]{6}$/i;
-  const KINDS = ['element', 'enemy', 'rules'];
+  const KINDS = ['element', 'enemy', 'rules', 'map'];
+  // enemy traits: up to MAX_TRAITS each (the game runs them in js/game.js)
+  const TRAITS = {
+    armored: { name: 'Armored', desc: 'Takes 35% less damage and less knockback.' },
+    regen: { name: 'Regenerating', desc: 'Heals when it hasn\'t been hit for a moment.' },
+    explosive: { name: 'Explosive', desc: 'Blows up when defeated. Get clear!' },
+    splitter: { name: 'Splitter', desc: 'Splits into two small copies when defeated.' },
+    blinker: { name: 'Blinker', desc: 'Teleports next to you every few seconds.' },
+    vampiric: { name: 'Vampiric', desc: 'Heals by half the damage it deals.' },
+    berserk: { name: 'Berserk', desc: 'Faster and fiercer below 40% health.' },
+    shielded: { name: 'Bubble shield', desc: 'A bubble blocks one hit, then regrows.' },
+    summoner: { name: 'Summoner', desc: 'Calls in small minions now and then.' },
+    heavy: { name: 'Heavy', desc: 'Hard to knock back or ring out.' },
+    floaty: { name: 'Floaty', desc: 'Low gravity: big, slow jumps.' },
+    thorns: { name: 'Thorns', desc: 'Hitting it up close hurts you back.' },
+    ghost: { name: 'Ghost', desc: 'Flickers. 25% of attacks pass through it.' },
+    boss: { name: 'Boss', desc: 'Four times the health and a boss health bar.' },
+  };
+  const MAX_TRAITS = 3;
   const TYPES = ['grunt', 'caster', 'brute'];
   const NO_TEMPLATE = new Set(['rhythm']);   // Tempo's Encore pauses the match for a mini game: not a building block
 
@@ -103,11 +126,25 @@ const Mods = (() => {
         (m.slot === 'main' ? MAINS : POWERS).push({ id: m.id, name: m.name, el: e.id, elName: e.name, type: m.type, icon: m.icon, desc: m.desc });
       }
     }
+    // the workshop's own attacks, never seen in the campaign, listed first
+    MAINS.unshift(...MOD_MOVES.map(m => ({ id: m.id, name: m.name, el: 'workshop', elName: 'Workshop · new', type: m.type, icon: m.icon, desc: m.desc })));
   }
   function mains() { templates(); return MAINS; }
   function powers() { templates(); return POWERS; }
-  function findMove(id) { for (const e of ELEMENTS) if (!e.mod) for (const m of e.moves) if (m.id === id) return { e, m }; return null; }
+  const WORKSHOP = { id: 'workshop', name: 'Workshop' };
+  function findMove(id) {
+    for (const e of ELEMENTS) if (!e.mod) for (const m of e.moves) if (m.id === id) return { e, m };
+    const w = MOD_MOVES.find(m => m.id === id);
+    return w ? { e: WORKSHOP, m: w } : null;
+  }
 
+  const unlocked = () => !!Save.data.modsUnlocked;
+  function unlock() {
+    if (unlocked()) return { ok: true };
+    if ((Save.data.essence || 0) < UNLOCK_COST) return { ok: false, reason: `You need ${UNLOCK_COST - (Save.data.essence || 0)} more gems.` };
+    Save.data.essence -= UNLOCK_COST; Save.data.modsUnlocked = true; Save.save();
+    return { ok: true };
+  }
   const data = () => {
     const d = Save.data;
     if (!d.mods || typeof d.mods !== 'object') d.mods = { on: false, list: [] };
@@ -141,11 +178,136 @@ const Mods = (() => {
       if (!TYPES.includes(raw.type)) return { ok: false, reason: 'Pick a body type.' };
       if (typeof raw.el !== 'string' || !/^[a-z0-9_]{2,24}$/.test(raw.el)) return { ok: false, reason: 'Pick an element.' };
       if (HATS.length && raw.hat && !HATS.some(h => h.id === raw.hat)) return { ok: false, reason: 'Unknown hat.' };
-      Object.assign(m, { type: raw.type, el: raw.el, hat: raw.hat || null, hp: clampPct('hp', raw.hp ?? 100), dmg: clampPct('foeDmg', raw.dmg ?? 100), scale: clampPct('scale', raw.scale ?? 100), move: clampPct('move', raw.move ?? 100), rate: clampPct('rate', raw.rate ?? 35) });
+      const tr = Array.isArray(raw.traits) ? [...new Set(raw.traits)] : [];
+      if (tr.some(t => !TRAITS[t])) return { ok: false, reason: 'Unknown trait.' };
+      if (tr.length > MAX_TRAITS) return { ok: false, reason: `Up to ${MAX_TRAITS} traits.` };
+      Object.assign(m, { type: raw.type, el: raw.el, hat: raw.hat || null, hp: clampPct('hp', raw.hp ?? 100), dmg: clampPct('foeDmg', raw.dmg ?? 100), scale: clampPct('scale', raw.scale ?? 100), move: clampPct('move', raw.move ?? 100), rate: clampPct('rate', raw.rate ?? 35), traits: tr });
+    } else if (raw.kind === 'map') {
+      const r = cleanMap(raw, m);
+      if (!r.ok) return r;
     } else {
       Object.assign(m, { heroHp: clampPct('heroHp', raw.heroHp ?? 100), foeHp: clampPct('foeHp', raw.foeHp ?? 100), allDmg: clampPct('allDmg', raw.allDmg ?? 100), lowGrav: !!raw.lowGrav });
     }
     return { ok: true, mod: m };
+  }
+
+  /* -------- maps */
+  const MAPL = { islands: 14, spawns: 8, props: 48, gadgets: 10, waves: 12, entries: 6, perWave: 10 };
+  const MOTIONS = ['none', 'bob', 'slide', 'orbit'];
+  const FOES = ['grunt', 'caster', 'brute', 'boss'];
+  const int = (v, a, b, d) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
+  // islands keep a clear gap (motion included) so maps stay readable and can't be packed into pictures
+  function islandBox(d) {
+    const mo = d.mo === 'none' ? [0, 0] : d.mo === 'bob' ? [0, d.amp] : d.mo === 'slide' ? [d.amp, 0] : [d.amp, d.amp * 0.6];
+    return { l: d.x - d.w / 2 - mo[0], r: d.x + d.w / 2 + mo[0], t: d.y - mo[1], b: d.y + d.rows * (d.w / Math.max(4, Math.round(d.w / 40))) + mo[1] };
+  }
+  function onIsl(raw, isls, pad) {
+    if (!raw || typeof raw !== 'object') return null;
+    const i = int(raw.i, 0, isls.length - 1, -1);
+    if (i < 0 || i !== Math.round(Number(raw.i))) return null;
+    const half = isls[i].w / 2 - pad;
+    return { i, x: int(raw.x, -half, half, 0) };
+  }
+  function cleanMap(raw, m) {
+    if (!REALMS.some(r => r.id === raw.theme)) return { ok: false, reason: 'Pick a theme.' };
+    if (!MapKit.PALETTES[raw.palette]) return { ok: false, reason: 'Pick island colours.' };
+    if (raw.palette === 'custom' && (!HEX.test(raw.top) || !HEX.test(raw.rock))) return { ok: false, reason: 'Pick both island colours.' };
+    if (!HEX.test(raw.accent || '')) return { ok: false, reason: 'Pick an accent colour.' };
+    if (!MapKit.WEATHER.includes(raw.weather)) return { ok: false, reason: 'Pick the weather.' };
+    if (!MapKit.GRADES[raw.grade]) return { ok: false, reason: 'Pick a colour grade.' };
+    const IS = Array.isArray(raw.islands) ? raw.islands : [];
+    if (!IS.length) return { ok: false, reason: 'Add at least one island.' };
+    if (IS.length > MAPL.islands) return { ok: false, reason: `Up to ${MAPL.islands} islands.` };
+    const isls = IS.map(d => {
+      const mo = MOTIONS.includes(d && d.mo) ? d.mo : 'none';
+      return { x: int(d.x, 100, 1500, 800), y: int(d.y, 240, 820, 600), w: Math.round(int(d.w, 200, 1000, 400) / 40) * 40, rows: int(d.rows, 2, 5, 3), seed: int(d.seed, 1, 999999, 1), mo, amp: int(d.amp, 20, 160, 60), spd: int(d.spd, 30, 150, 80) };
+    });
+    for (let a = 0; a < isls.length; a++) for (let b = a + 1; b < isls.length; b++) {
+      const A = islandBox(isls[a]), B = islandBox(isls[b]), g = 16;
+      if (A.l < B.r + g && B.l < A.r + g && A.t < B.b + g && B.t < A.b + g) return { ok: false, reason: `Islands ${a + 1} and ${b + 1} overlap. Move one apart.` };
+    }
+    const hero = onIsl(raw.hero, isls, 30);
+    if (!hero) return { ok: false, reason: 'Place the hero spawn on an island.' };
+    const sp = (Array.isArray(raw.spawns) ? raw.spawns : []).map(q => onIsl(q, isls, 30));
+    if (sp.some(q => !q)) return { ok: false, reason: 'A spawn point is off its island.' };
+    if (sp.length > MAPL.spawns) return { ok: false, reason: `Up to ${MAPL.spawns} enemy spawn points.` };
+    const PR = Array.isArray(raw.props) ? raw.props : [];
+    if (PR.length > MAPL.props) return { ok: false, reason: `Up to ${MAPL.props} props.` };
+    const props = [];
+    for (const q of PR) {
+      const at = onIsl(q, isls, 6);
+      if (!at || !MapKit.PROPS[q.t]) return { ok: false, reason: 'A prop is broken or off its island.' };
+      props.push({ t: q.t, i: at.i, x: at.x, s: int(q.s, 60, 160, 100), f: q.f ? 1 : 0 });
+    }
+    const GD = Array.isArray(raw.gadgets) ? raw.gadgets : [];
+    if (GD.length > MAPL.gadgets) return { ok: false, reason: `Up to ${MAPL.gadgets} gadgets.` };
+    const gadgets = [];
+    for (const q of GD) {
+      const G = MapKit.GADGETS[q && q.t], at = G && onIsl(q, isls, G.w / 2);
+      if (!at) return { ok: false, reason: 'A gadget is broken or off its island.' };
+      if (gadgets.some(o => o.i === at.i && Math.abs(o.x - at.x) < 70)) return { ok: false, reason: 'Two gadgets are too close together.' };
+      gadgets.push({ t: q.t, i: at.i, x: at.x });
+    }
+    const WV = Array.isArray(raw.waves) ? raw.waves : [];
+    if (!WV.length) return { ok: false, reason: 'Add at least one wave.' };
+    if (WV.length > MAPL.waves) return { ok: false, reason: `Up to ${MAPL.waves} waves.` };
+    const waves = [];
+    for (let w = 0; w < WV.length; w++) {
+      const E = Array.isArray(WV[w]) ? WV[w] : [];
+      if (!E.length) return { ok: false, reason: `Wave ${w + 1} is empty.` };
+      if (E.length > MAPL.entries) return { ok: false, reason: `Up to ${MAPL.entries} groups per wave.` };
+      const wave = [];
+      for (const e of E) {
+        const foe = String(e && e.foe || '');
+        if (!FOES.includes(foe) && !/^m[a-z0-9]{3,16}$/.test(foe)) return { ok: false, reason: `Wave ${w + 1} has an unknown foe.` };
+        const el = String(e.el || 'theme');
+        if (el !== 'theme' && el !== 'none' && !/^[a-z0-9_]{2,24}$/.test(el)) return { ok: false, reason: `Wave ${w + 1} has an unknown element.` };
+        wave.push({ foe, el, n: foe === 'boss' ? 1 : int(e.n, 1, 6, 1), sp: int(e.sp, -1, sp.length - 1, -1) });
+      }
+      if (wave.reduce((a, e) => a + e.n, 0) > MAPL.perWave) return { ok: false, reason: `Wave ${w + 1} has more than ${MAPL.perWave} foes.` };
+      if (wave.filter(e => e.foe === 'boss').length > 1) return { ok: false, reason: `One boss per wave.` };
+      waves.push(wave);
+    }
+    Object.assign(m, {
+      theme: raw.theme, palette: raw.palette, top: raw.palette === 'custom' ? raw.top.toLowerCase() : null, rock: raw.palette === 'custom' ? raw.rock.toLowerCase() : null,
+      accent: raw.accent.toLowerCase(), weather: raw.weather, grade: raw.grade, tough: int(raw.tough, 0, 100, 40),
+      islands: isls, hero, spawns: sp, props, gadgets, waves,
+    });
+    // last: the layout itself must not form a banned shape
+    const g = MapKit.MapGuard.check(MapKit.islandsFor(m));
+    if (!g.ok) return g;
+    return { ok: true };
+  }
+  function blankMap() {
+    return {
+      kind: 'map', name: '', desc: '', theme: 'verdant', palette: 'theme', top: '#8fd46b', rock: '#6b5848', accent: '#ff6b8a', weather: 'theme', grade: 'none', tough: 40,
+      islands: [{ x: 800, y: 680, w: 880, rows: 4, seed: 4242, mo: 'none', amp: 60, spd: 80 }, { x: 300, y: 520, w: 240, rows: 2, seed: 77, mo: 'none', amp: 60, spd: 80 }, { x: 1300, y: 520, w: 240, rows: 2, seed: 91, mo: 'none', amp: 60, spd: 80 }],
+      hero: { i: 0, x: -200 }, spawns: [{ i: 1, x: 0 }, { i: 2, x: 0 }, { i: 0, x: 280 }], props: [{ t: 'oak', i: 0, x: -360, s: 100, f: 0 }, { t: 'bush', i: 0, x: 380, s: 100, f: 0 }, { t: 'flowers', i: 0, x: -60, s: 100, f: 0 }], gadgets: [],
+      waves: [[{ foe: 'grunt', el: 'theme', n: 2, sp: -1 }], [{ foe: 'grunt', el: 'theme', n: 2, sp: -1 }, { foe: 'caster', el: 'theme', n: 1, sp: -1 }]],
+    };
+  }
+  // the stage the game runs for a map
+  function mapStage(m) {
+    const realm = MapKit.realmFor(m), d = 0.1 + m.tough / 100 * 0.95;
+    const elOf = el => el === 'theme' ? realm.element : el === 'none' || ELEMENT_BY_ID[el] ? el : realm.element;
+    const waves = m.waves.map(w => {
+      const out = [];
+      for (const e of w) for (let k = 0; k < e.n; k++) {
+        let spec;
+        const em = /^m/.test(e.foe) ? list().find(x => x.id === e.foe && x.kind === 'enemy') : null;
+        if (em) spec = foeSpec(em, { d });
+        else if (e.foe === 'boss') spec = { type: 'boss', element: elOf(e.el), d, hpMul: 4.5, boss: { name: 'Warlord', title: m.name } };
+        else spec = { type: FOES.includes(e.foe) ? e.foe : 'grunt', element: elOf(e.el), d };
+        spec.sp = e.sp;
+        out.push(spec);
+      }
+      return out;
+    });
+    return {
+      realm: -1, stage: -1, custom: true, mapId: m.id, name: m.name, d, twist: 'none', map: m, realmDef: realm, heroAt: m.hero, spawnPts: m.spawns,
+      arena: { name: m.name, isl: m.islands.map(q => [q.x, q.y, q.w, MapKit.motionOf(q), { rows: q.rows, seed: q.seed }]) },
+      waves, boss: waves.some(w => w.some(sp => sp.type === 'boss')),
+    };
   }
 
   /* -------- runtime: build the game objects for the enabled mods */
@@ -194,8 +356,9 @@ const Mods = (() => {
 
   function list() { return data().list; }
   function enabled(kind) { const d = data(); return d.on ? d.list.filter(m => m.on && (!kind || m.kind === kind)) : []; }
-  // mods count as "on" only when the master switch is on and at least one mod is enabled
-  function active() { return enabled().length > 0; }
+  // mods count as "on" only once unlocked, with the master switch on and at least one mod (other than a map) enabled
+  function active() { return unlocked() && enabled().some(m => m.kind !== 'map'); }
+  function maps() { return unlocked() ? list().filter(m => m.kind === 'map') : []; }
 
   function save(raw) {
     const r = clean(raw);
@@ -203,6 +366,7 @@ const Mods = (() => {
     const L = list(), i = L.findIndex(m => m.id === r.mod.id);
     if (i < 0 && L.length >= LIMITS.mods) return { ok: false, reason: `You can keep up to ${LIMITS.mods} mods. Delete one first.` };
     if (r.mod.kind === 'element' && i < 0 && L.filter(m => m.kind === 'element').length >= LIMITS.elements) return { ok: false, reason: `Up to ${LIMITS.elements} custom elements.` };
+    if (r.mod.kind === 'map' && i < 0 && L.filter(m => m.kind === 'map').length >= LIMITS.maps) return { ok: false, reason: `Up to ${LIMITS.maps} maps.` };
     if (i >= 0) L[i] = r.mod; else L.unshift(r.mod);
     Save.save(); apply();
     return { ok: true, mod: r.mod };
@@ -214,26 +378,57 @@ const Mods = (() => {
 
   /* -------- share codes: ER1.<base64 json>.<checksum>; validated in full on the way in */
   function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+  // a map's code carries the custom enemies its waves use, so it plays the same on a friend's game
   function toCode(m) {
     const { id, on, ...body } = m;
+    if (m.kind === 'map') {
+      const refs = [...new Set(m.waves.flat().map(e => e.foe).filter(f => /^m/.test(f)))];
+      body.bundle = refs.map(r => list().find(x => x.id === r && x.kind === 'enemy')).filter(Boolean).map(({ on: _, ...b }) => b);
+    }
     const json = JSON.stringify(body), b = btoa(unescape(encodeURIComponent(json)));
     return `ER1.${b}.${hash(json)}`;
   }
   function fromCode(code) {
     const s = String(code || '').replace(/\s+/g, '');
-    if (s.length > 4000) return { ok: false, reason: 'That code is too long.' };
+    if (s.length > 24000) return { ok: false, reason: 'That code is too long.' };
     const mm = /^ER1\.([A-Za-z0-9+/=]+)\.([a-z0-9]+)$/.exec(s);
     if (!mm) return { ok: false, reason: 'That doesn\'t look like an Element Rag mod code.' };
     let json, raw;
     try { json = decodeURIComponent(escape(atob(mm[1]))); raw = JSON.parse(json); } catch (e) { return { ok: false, reason: 'That code is damaged.' }; }
     if (hash(json) !== mm[2]) return { ok: false, reason: 'That code is damaged or was edited.' };
-    return clean(raw, { fresh: true });
+    return checkBundled(raw);
+  }
+  // a map plus the enemies it brings: every one is checked before anything installs
+  function checkBundled(raw) {
+    const bundle = raw && raw.kind === 'map' && Array.isArray(raw.bundle) ? raw.bundle.slice(0, 12) : [];
+    const foes = [];
+    for (const b of bundle) {
+      if (!b || b.kind !== 'enemy') return { ok: false, reason: 'That map carries a broken enemy.' };
+      const r = clean(b, { fresh: true });
+      if (!r.ok) return { ok: false, reason: 'Bundled enemy: ' + r.reason };
+      foes.push({ ref: b.id, mod: r.mod });
+    }
+    const r = clean(raw, { fresh: true });
+    return r.ok ? Object.assign(r, { foes }) : r;
   }
   function install(raw) {
-    const r = clean(raw, { fresh: true });
+    const r = raw && raw.kind === 'map' && raw.bundle ? checkBundled(raw) : clean(raw, { fresh: true });
     if (!r.ok) return r;
     if (list().some(m => m.name === r.mod.name && m.kind === r.mod.kind)) return { ok: false, reason: 'You already have a mod with that name.' };
-    return save(r.mod);
+    const map = r.mod;
+    if (map.kind === 'map') {
+      if (list().filter(m => m.kind === 'map').length >= LIMITS.maps) return { ok: false, reason: `Up to ${LIMITS.maps} maps.` };
+      const ids = {};
+      for (const f of r.foes || []) {
+        const have = list().find(m => m.kind === 'enemy' && m.name === f.mod.name);
+        if (have) { ids[f.ref] = have.id; continue; }
+        const s = save(f.mod);
+        if (!s.ok) return s;
+        ids[f.ref] = s.mod.id;
+      }
+      for (const w of map.waves) for (const e of w) if (/^m/.test(e.foe)) e.foe = ids[e.foe] || 'grunt';
+    }
+    return save(map);
   }
 
   /* -------- hooks the game calls while a modded run is on */
@@ -248,7 +443,13 @@ const Mods = (() => {
     if (!pool.length || spec.type === 'boss' || spec.rival) return spec;
     const m = pool[Math.floor(Math.random() * pool.length)];
     if (Math.random() * 100 >= m.rate) return spec;
-    return Object.assign({}, spec, { type: m.type, element: m.el, hpMul: (spec.hpMul || 1) * m.hp / 100, dmgBoost: (spec.dmgBoost || 1) * m.dmg / 100, scale: ENEMY_TYPES[m.type].scale * m.scale / 100, speedMul: (spec.speedMul || 1) * m.move / 100, hat: m.hat || spec.hat, modName: m.name });
+    return foeSpec(m, spec);
+  }
+  function foeSpec(m, spec) {
+    const tr = m.traits || [];
+    const o = Object.assign({}, spec, { type: m.type, element: ELEMENT_BY_ID[m.el] || m.el === 'none' ? m.el : 'none', hpMul: (spec.hpMul || 1) * m.hp / 100 * (tr.includes('boss') ? 4 : 1), dmgBoost: (spec.dmgBoost || 1) * m.dmg / 100, scale: ENEMY_TYPES[m.type].scale * m.scale / 100 * (tr.includes('boss') ? 1.15 : 1), speedMul: (spec.speedMul || 1) * m.move / 100, hat: m.hat || spec.hat, modName: m.name, traits: tr.slice() });
+    if (tr.includes('boss')) o.boss = { name: m.name, title: 'MODDED BOSS' };
+    return o;
   }
 
   /* -------- featured mods: made for the game, shown on the Community tab */
@@ -257,11 +458,25 @@ const Mods = (() => {
       moves: [{ from: 'gumball', name: 'Mega Gum', dmg: 130, cd: 140, size: 150, speed: 85, knock: 140 }, { from: 'sugar_rush', dmg: 100, cd: 100, size: 100, speed: 100, knock: 100 }, { from: 'ink_pool', name: 'Gum Puddle', dmg: 80, cd: 100, size: 120, speed: 100, knock: 100 }] },
     { kind: 'element', name: 'Storm Knight', desc: 'A sword arm, a lightning blink and the whole sky on call.', color: '#e6f0ff', deep: '#3b5bd6', icon: 'lightning',
       moves: [{ from: 'blade_arc', name: 'Volt Edge', dmg: 100, cd: 100, size: 110, speed: 100, knock: 120 }, { from: 'blink', dmg: 100, cd: 90, size: 100, speed: 100, knock: 100 }, { from: 'thunderstorm', dmg: 110, cd: 120, size: 100, speed: 100, knock: 100 }] },
-    { kind: 'enemy', name: 'Tiny Terrors', desc: 'Small, fast Ember imps that swarm in often.', type: 'grunt', el: 'fire', hp: 60, dmg: 80, scale: 80, move: 145, rate: 55 },
-    { kind: 'enemy', name: 'Stone Giants', desc: 'Huge, slow brutes that hit like an avalanche.', type: 'brute', el: 'earth', hp: 220, dmg: 150, scale: 140, move: 75, rate: 25 },
+    { kind: 'enemy', name: 'Tiny Terrors', desc: 'Small, fast Ember imps that split in two when beaten.', type: 'grunt', el: 'fire', hp: 60, dmg: 80, scale: 80, move: 145, rate: 55, traits: ['splitter'] },
+    { kind: 'enemy', name: 'Stone Giants', desc: 'Huge, armoured brutes that hit like an avalanche.', type: 'brute', el: 'earth', hp: 220, dmg: 150, scale: 140, move: 75, rate: 25, traits: ['armored', 'heavy'] },
+    { kind: 'map', name: 'Sky Ladder', desc: 'Climb the floating steps. A jump pad, a spring at the top, a Warlord at the end.', theme: 'verdant', palette: 'theme', top: null, rock: null, accent: '#ffcf4a', weather: 'leaf', grade: 'golden', tough: 45,
+      islands: [{ x: 800, y: 720, w: 720, rows: 4, seed: 1201, mo: 'none', amp: 60, spd: 80 }, { x: 300, y: 600, w: 240, rows: 2, seed: 33, mo: 'bob', amp: 40, spd: 70 }, { x: 1300, y: 600, w: 240, rows: 2, seed: 44, mo: 'bob', amp: 40, spd: 70 }, { x: 560, y: 440, w: 240, rows: 2, seed: 55, mo: 'none', amp: 60, spd: 80 }, { x: 1040, y: 440, w: 240, rows: 2, seed: 66, mo: 'none', amp: 60, spd: 80 }, { x: 800, y: 300, w: 280, rows: 3, seed: 77, mo: 'slide', amp: 80, spd: 60 }],
+      hero: { i: 0, x: -200 }, spawns: [{ i: 1, x: 0 }, { i: 2, x: 0 }, { i: 3, x: 0 }, { i: 4, x: 0 }, { i: 5, x: 0 }],
+      props: [{ t: 'oak', i: 0, x: -290, s: 110, f: 0 }, { t: 'flowers', i: 0, x: -120, s: 100, f: 0 }, { t: 'bush', i: 0, x: 290, s: 100, f: 1 }, { t: 'mushroom', i: 0, x: 200, s: 90, f: 0 }, { t: 'banner', i: 0, x: 110, s: 100, f: 0 }, { t: 'grass', i: 1, x: -40, s: 100, f: 0 }, { t: 'grass', i: 2, x: 40, s: 100, f: 1 }, { t: 'lamp', i: 3, x: -80, s: 90, f: 0 }, { t: 'pine', i: 4, x: 70, s: 80, f: 0 }, { t: 'flowers', i: 5, x: -80, s: 80, f: 1 }],
+      gadgets: [{ t: 'pad', i: 0, x: 0 }, { t: 'spring', i: 5, x: 40 }],
+      waves: [[{ foe: 'grunt', el: 'theme', n: 2, sp: 0 }, { foe: 'grunt', el: 'theme', n: 1, sp: 1 }], [{ foe: 'caster', el: 'theme', n: 2, sp: 2 }, { foe: 'mfeat01', el: 'theme', n: 3, sp: -1 }], [{ foe: 'boss', el: 'theme', n: 1, sp: 4 }, { foe: 'grunt', el: 'theme', n: 2, sp: -1 }]],
+      bundle: [{ id: 'mfeat01', kind: 'enemy', name: 'Tiny Terrors', desc: 'Small, fast Ember imps that split in two when beaten.', type: 'grunt', el: 'fire', hp: 60, dmg: 80, scale: 80, move: 145, rate: 55, traits: ['splitter'] }] },
+    { kind: 'map', name: 'Lantern Night', desc: 'A frozen night lit by lanterns. Mind the spikes and the Stone Giants.', theme: 'frost', palette: 'snow', top: null, rock: null, accent: '#7fe0ff', weather: 'snow', grade: 'night', tough: 55,
+      islands: [{ x: 460, y: 700, w: 560, rows: 4, seed: 901, mo: 'none', amp: 60, spd: 80 }, { x: 1140, y: 700, w: 560, rows: 4, seed: 902, mo: 'none', amp: 60, spd: 80 }, { x: 800, y: 520, w: 240, rows: 2, seed: 903, mo: 'orbit', amp: 40, spd: 60 }, { x: 260, y: 470, w: 200, rows: 2, seed: 904, mo: 'none', amp: 60, spd: 80 }, { x: 1340, y: 470, w: 200, rows: 2, seed: 905, mo: 'none', amp: 60, spd: 80 }, { x: 800, y: 300, w: 200, rows: 2, seed: 906, mo: 'slide', amp: 120, spd: 50 }],
+      hero: { i: 0, x: -120 }, spawns: [{ i: 1, x: 120 }, { i: 3, x: 0 }, { i: 4, x: 0 }, { i: 5, x: 0 }],
+      props: [{ t: 'lamp', i: 0, x: -200, s: 100, f: 0 }, { t: 'lamp', i: 1, x: 220, s: 100, f: 1 }, { t: 'snowman', i: 0, x: 40, s: 100, f: 0 }, { t: 'pine', i: 1, x: -40, s: 110, f: 0 }, { t: 'pine', i: 0, x: -250, s: 90, f: 1 }, { t: 'crystal', i: 3, x: -30, s: 90, f: 0 }, { t: 'crystal', i: 4, x: 30, s: 90, f: 1 }, { t: 'banner', i: 1, x: 80, s: 100, f: 0 }, { t: 'rock', i: 2, x: 60, s: 70, f: 0 }],
+      gadgets: [{ t: 'pad', i: 0, x: 200 }, { t: 'spikes', i: 1, x: -170 }, { t: 'spring', i: 5, x: 0 }],
+      waves: [[{ foe: 'grunt', el: 'theme', n: 2, sp: 0 }, { foe: 'caster', el: 'theme', n: 1, sp: 2 }], [{ foe: 'mfeat02', el: 'theme', n: 1, sp: 0 }, { foe: 'grunt', el: 'theme', n: 2, sp: 1 }], [{ foe: 'boss', el: 'theme', n: 1, sp: 0 }, { foe: 'caster', el: 'theme', n: 2, sp: -1 }]],
+      bundle: [{ id: 'mfeat02', kind: 'enemy', name: 'Stone Giants', desc: 'Huge, armoured brutes that hit like an avalanche.', type: 'brute', el: 'earth', hp: 220, dmg: 150, scale: 140, move: 75, rate: 25, traits: ['armored', 'heavy'] }] },
     { kind: 'rules', name: 'Moon Gravity', desc: 'Everyone floats. Big air, big ring-outs.', heroHp: 100, foeHp: 100, allDmg: 100, lowGrav: true },
     { kind: 'rules', name: 'Glass Cannons', desc: 'Everyone has half the health. Every hit counts.', heroHp: 50, foeHp: 50, allDmg: 100, lowGrav: false },
   ];
 
-  return { ModGuard, RANGE, LIMITS, TYPES, mains, powers, findMove, list, enabled, active, isOn, setOn, toggle, save, remove, clean, apply, toCode, fromCode, install, rules, swapFoe, FEATURED };
+  return { ModGuard, RANGE, LIMITS, UNLOCK_COST, TRAITS, MAX_TRAITS, MAPL, unlocked, unlock, maps, blankMap, mapStage, foeSpec, TYPES, mains, powers, findMove, list, enabled, active, isOn, setOn, toggle, save, remove, clean, apply, toCode, fromCode, install, rules, swapFoe, FEATURED };
 })();

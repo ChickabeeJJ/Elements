@@ -312,7 +312,7 @@ const Meta = (() => {
 
   /* -------------------------------------------------------- tracking */
   function track(type, n = 1, ctx = {}) {
-    if (!(n > 0) || Mods.active()) return;   // modded play never counts toward quests or events
+    if (!(n > 0) || Mods.active() || (typeof Game !== 'undefined' && Game.modded && Game.modded())) return;   // modded play (mods on, or a modded map) never counts toward quests or events
     const d = syncDaily();
     for (const q of d.list) {
       if (q.type !== type || q.claimed || q.prog >= q.n || (q.el && q.el !== ctx.el)) continue;

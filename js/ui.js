@@ -254,7 +254,7 @@ const UI = (() => {
     REALMS.slice(first, first + TAB_PAGE).forEach((realm, j) => {
       const i = first + j, open = Save.realmOpen(i);
       const b = document.createElement('button');
-      b.className = (i === mapRealm && mapMode !== 'event' ? 'active' : '') + (open ? '' : ' locked');
+      b.className = (i === mapRealm && mapMode === 'chapters' ? 'active' : '') + (open ? '' : ' locked');
       b.style.setProperty('--c', realm.tint);
       b.innerHTML = `<small>${i + 1}</small>${realm.name.toUpperCase()}${open ? '' : '<span class="ic" data-icon="lock"></span>'}`;
       b.title = realm.name;
@@ -287,6 +287,13 @@ const UI = (() => {
     if (!live) mapMode = 'chapters';
     evBtn.classList.toggle('on', mapMode === 'event');
     evBtn.onclick = () => { Sfx.click(); mapMode = mapMode === 'event' ? 'chapters' : 'event'; Game.idleScene(mapMode === 'event' ? WINTER_REALM : mapRealm); renderMap(); };
+    // modded maps sit under Stages too, once there are any
+    const mmBtn = $('mapMods'), myMaps = Mods.maps();
+    mmBtn.classList.toggle('hidden', !myMaps.length);
+    if (!myMaps.length && mapMode === 'mods') mapMode = 'chapters';
+    mmBtn.classList.toggle('on', mapMode === 'mods');
+    mmBtn.onclick = () => { Sfx.click(); mapMode = mapMode === 'mods' ? 'chapters' : 'mods'; Game.idleScene(mapRealm); renderMap(); };
+    if (mapMode === 'mods') { renderModMaps(myMaps); return; }
     if (mapMode === 'event') { renderWinterMap(); return; }
     if (tabPage != null && Math.floor(mapRealm / TAB_PAGE) !== tabPage && !$('realmTabs').contains(document.activeElement)) tabPage = null;
     renderTabs();
@@ -351,6 +358,19 @@ const UI = (() => {
   // in the same panel language as the campaign screens
   const WF_COL = { gifts: '#f2c46b', snowman: '#8fd3ff', brawl: '#8be0a4', boss: '#ff6b7d' };
   let wfSel = null;
+  function renderModMaps(list) {
+    renderTabs();
+    $('realmHead').innerHTML = `<div class="mm-head"><h3>MODDED MAPS</h3><p>Maps made in the map maker. <b>Modded maps never pay out.</b></p></div>`;
+    const grid = $('stageGrid');
+    grid.className = 'stage-grid mm-maps';
+    grid.innerHTML = list.map(m => `<button class="mmap-card" data-play="${m.id}" style="--c:${m.accent}">
+        <img alt="" src="${MapKit.preview(m, 320, 180)}">
+        <div><b>${esc(m.name)}</b><small>${themeName(m.theme)} · ${m.waves.length} WAVES</small></div>
+        <span class="mm-play">${ic('play')}</span>
+      </button>`).join('');
+    Icons.hydrate(grid);
+    grid.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { Sfx.click(); const m = Mods.list().find(x => x.id === b.dataset.play); if (m) startMap(m); });
+  }
   function renderWinterMap() {
     renderTabs();
     const ev = Meta.liveEvent();
@@ -893,10 +913,13 @@ const UI = (() => {
   // Shop → MODS: switch mods on or off, make and edit your own, and install shared or featured ones.
   // While any mod is on, play pays out nothing and the Arena is closed (see Mods / Game.finish).
   let modsTab = 'mine';
-  const MOD_KIND = { element: 'ELEMENT', enemy: 'ENEMY', rules: 'RULES' };
-  const modIcon = m => m.kind === 'element' ? elementIcon(m.icon) : ic(m.kind === 'enemy' ? 'skull' : 'gear');
-  const modCol = m => m.kind === 'element' ? m.color : m.kind === 'enemy' ? colorOf(m.el) : '#c6ccdc';
+  const MOD_KIND = { element: 'ELEMENT', enemy: 'ENEMY', rules: 'RULES', map: 'MAP' };
+  const modIcon = m => m.kind === 'element' ? elementIcon(m.icon) : ic(m.kind === 'enemy' ? 'skull' : m.kind === 'map' ? 'map' : 'gear');
+  const modCol = m => m.kind === 'element' ? m.color : m.kind === 'enemy' ? colorOf(m.el) : m.kind === 'map' ? m.accent : '#c6ccdc';
+  const themeName = id => (REALMS.find(r => r.id === id) || REALMS[0]).name.toUpperCase();
   function modSummary(m) {
+    if (m.kind === 'map') { const foes = m.waves.reduce((a, w) => a + w.reduce((b, e) => b + e.n, 0), 0); return `${themeName(m.theme)} · ${m.islands.length} ISLANDS · ${m.waves.length} WAVES · ${foes} FOES`; }
+    if (m.kind === 'enemy' && m.traits && m.traits.length) return `${NAME(m.el)} ${ENEMY_TYPES[m.type].label.toUpperCase()} · HP ${m.hp}% · ${m.traits.map(t => Mods.TRAITS[t].name.toUpperCase()).join(' · ')}`;
     if (m.kind === 'element') return m.moves.map((x, i) => esc(x.name || (Mods.findMove(x.from) || { m: { name: '?' } }).m.name)).join(' · ');
     if (m.kind === 'enemy') return `${NAME(m.el)} ${ENEMY_TYPES[m.type].label.toUpperCase()} · HP ${m.hp}% · DMG ${m.dmg}% · JOINS ${m.rate}%`;
     const r = [];
@@ -910,28 +933,66 @@ const UI = (() => {
       <div class="mod-txt"><b>${esc(m.name)}</b><span class="mod-kind">${MOD_KIND[m.kind]}</span>${m.desc ? `<p>${esc(m.desc)}</p>` : ''}<small>${modSummary(m)}</small></div>
       <div class="mod-act">${featured
         ? (have ? `<span class="mod-have">${ic('check')}INSTALLED</span>` : `<button class="btn small primary" data-fi="${Mods.FEATURED.indexOf(m)}"><b>INSTALL</b></button>`)
-        : `<button class="toggle${m.on ? ' on' : ''}" data-mt="${m.id}" aria-label="Enable ${esc(m.name)}"><span class="sw"></span></button>
+        : `${m.kind === 'map' ? `<button class="btn small primary" data-mp="${m.id}"><b>PLAY</b></button>` : `<button class="toggle${m.on ? ' on' : ''}" data-mt="${m.id}" aria-label="Enable ${esc(m.name)}"><span class="sw"></span></button>`}
            <button class="btn small" data-me="${m.id}"><b>EDIT</b></button><button class="btn small" data-ms="${m.id}"><b>SHARE</b></button><button class="round mini" data-md="${m.id}" aria-label="Delete">${ic('close')}</button>`}</div>
     </article>`;
   }
+  // Mods are a one-time unlock: a locked pane shows what they do and the price
+  function renderModsLocked(pane) {
+    const have = Save.data.essence || 0, cost = Mods.UNLOCK_COST;
+    pane.innerHTML = `<div class="mods-card card mods-locked">
+      <span class="ml-badge">${ic('mods')}</span>
+      <h3>MODS</h3>
+      <p>Build your own content and play it any time. A one-time unlock.</p>
+      <ul class="ml-list">
+        <li>${ic('swirl')}<b>Custom elements</b><small>Colours, emblem and three moves, including ${MOD_MOVES.length} brand-new attacks</small></li>
+        <li>${ic('skull')}<b>Custom enemies</b><small>Size, speed, power and traits like Blinker, Splitter or Boss</small></li>
+        <li>${ic('map')}<b>Map maker</b><small>Islands, scenery, gadgets, spawn points and your own waves</small></li>
+        <li>${ic('user')}<b>Community</b><small>Featured mods and share codes</small></li>
+      </ul>
+      <button class="btn primary ml-buy" id="modsBuy"><b>UNLOCK</b><span>${ic('gem')}${fmt(cost)}</span></button>
+      <p class="fine">Modded play never earns gems, stars, quest progress or trophies.</p>
+    </div>`;
+    Icons.hydrate(pane);
+    $('modsBuy').onclick = () => {
+      Sfx.click();
+      const short = cost - have;
+      modal(`<h2>UNLOCK MODS?</h2>
+        <div class="ml-price">${ic('gem')}<b>${fmt(cost)}</b></div>
+        <p class="tip">A <b>one-time purchase</b>: mods stay unlocked for good. You have ${fmt(have)} gems.</p>
+        <div class="actions"><button class="btn primary" id="mlYes"${short > 0 ? ' disabled' : ''}><b>${short > 0 ? `NEED ${fmt(short)} MORE` : 'UNLOCK'}</b></button><button class="btn" id="mlNo"><b>NOT NOW</b></button></div>`, sh => {
+        sh.querySelector('#mlYes').onclick = () => {
+          const r = Mods.unlock();
+          if (!r.ok) { closeModal(); needGems(cost - (Save.data.essence || 0), () => renderMods()); return; }
+          Sfx.unlock(); closeModal(); toast('MODS UNLOCKED!'); refreshHome(); renderMods();
+          document.querySelectorAll('.essence-val').forEach(g => { g.textContent = fmt(Save.data.essence); });
+        };
+        sh.querySelector('#mlNo').onclick = () => { Sfx.click(); closeModal(); };
+      });
+    };
+  }
   function renderMods() {
     const pane = $('modsPane'), on = Mods.isOn(), L = Mods.list();
+    if (!Mods.unlocked()) { renderModsLocked(pane); return; }
     const body = modsTab === 'mine'
       ? `<div class="mod-new">
           <button class="mod-make" data-new="element">${ic('swirl')}<b>NEW ELEMENT</b><small>Colours, emblem and three moves</small></button>
           <button class="mod-make" data-new="enemy">${ic('skull')}<b>NEW ENEMY</b><small>A foe that joins the waves</small></button>
           <button class="mod-make" data-new="rules">${ic('gear')}<b>NEW RULES</b><small>Health, damage and gravity</small></button>
+          <button class="mod-make" data-new="map">${ic('map')}<b>NEW MAP</b><small>Build a stage in the map maker</small></button>
         </div>
         ${L.length ? L.map(m => modRow(m)).join('') : '<p class="mod-empty">No mods yet. Make one above, or install one from Community.</p>'}`
       : `<div class="mod-import">
           <label for="modCode"><b>INSTALL A SHARED MOD</b><small>Paste a code a friend sent you. Every code is checked before it installs.</small></label>
           <div class="mod-import-row"><input id="modCode" type="text" placeholder="ER1.…" autocomplete="off" spellcheck="false" maxlength="4000"><button class="btn small primary" id="modCodeGo"><b>INSTALL</b></button></div>
         </div>
+        <h4 class="mod-h">FEATURED MAPS</h4>
+        ${Mods.FEATURED.filter(m => m.kind === 'map').map(m => modRow(m, true)).join('')}
         <h4 class="mod-h">FEATURED MODS</h4>
-        ${Mods.FEATURED.map(m => modRow(m, true)).join('')}`;
+        ${Mods.FEATURED.filter(m => m.kind !== 'map').map(m => modRow(m, true)).join('')}`;
     pane.innerHTML = `<div class="mods-card card">
       <header class="mods-head">
-        <div><h3>MODS</h3><p>Make your own elements, foes and rules. <b>While mods are on, play earns no gems, stars, quest progress or trophies, and the Arena is closed.</b></p></div>
+        <div><h3>MODS</h3><p>Make your own elements, foes, rules and maps. <b>While mods are on, play earns no gems, stars, quest progress or trophies, and the Arena is closed.</b> Modded maps never pay out.</p></div>
         <button class="toggle big${on ? ' on' : ''}" id="modsMaster"><b>${on ? 'MODS ON' : 'MODS OFF'}</b><span class="sw"></span></button>
       </header>
       <nav class="seg mods-tabs"><button data-mtab="mine" class="${modsTab === 'mine' ? 'active' : ''}">${ic('mods')}<b>MY MODS</b><i>${L.length}</i></button><button data-mtab="community" class="${modsTab === 'community' ? 'active' : ''}">${ic('user')}<b>COMMUNITY</b></button></nav>
@@ -945,9 +1006,10 @@ const UI = (() => {
       renderMods(); refreshHome();
     };
     q('[data-mtab]').forEach(b => b.onclick = () => { if (modsTab !== b.dataset.mtab) { Sfx.click(); modsTab = b.dataset.mtab; renderMods(); } });
-    q('[data-new]').forEach(b => b.onclick = () => { Sfx.click(); openModEditor({ kind: b.dataset.new }); });
+    q('[data-new]').forEach(b => b.onclick = () => { Sfx.click(); if (b.dataset.new === 'map') openMapMaker(Mods.blankMap()); else openModEditor({ kind: b.dataset.new }); });
+    q('[data-mp]').forEach(b => b.onclick = () => { Sfx.click(); const m = Mods.list().find(x => x.id === b.dataset.mp); if (m) startMap(m); });
     q('[data-mt]').forEach(b => b.onclick = () => { Sfx.click(); const m = Mods.list().find(x => x.id === b.dataset.mt); Mods.toggle(m.id, !m.on); renderMods(); refreshHome(); });
-    q('[data-me]').forEach(b => b.onclick = () => { Sfx.click(); openModEditor(JSON.parse(JSON.stringify(Mods.list().find(x => x.id === b.dataset.me)))); });
+    q('[data-me]').forEach(b => b.onclick = () => { Sfx.click(); const m = JSON.parse(JSON.stringify(Mods.list().find(x => x.id === b.dataset.me))); if (m.kind === 'map') openMapMaker(m); else openModEditor(m); });
     q('[data-ms]').forEach(b => b.onclick = () => { Sfx.click(); shareMod(Mods.list().find(x => x.id === b.dataset.ms)); });
     q('[data-md]').forEach(b => b.onclick = () => {
       const m = Mods.list().find(x => x.id === b.dataset.md);
@@ -975,7 +1037,7 @@ const UI = (() => {
   function shareMod(m) {
     const code = Mods.toCode(m);
     modal(`<h2>SHARE MOD</h2>
-      <p class="tip">Send this code to a friend. They paste it in <b>Shop → Mods → Community</b>. It holds only the mod's name, colours and numbers.</p>
+      <p class="tip">Send this code to a friend. They paste it in <b>Shop → Mods → Community</b>. It holds only the mod's name, colours and numbers${m.kind === 'map' ? ', plus any custom enemies the map uses' : ''}.</p>
       <textarea class="mod-code" readonly rows="4">${esc(code)}</textarea>
       <div class="actions"><button class="btn primary" id="msCopy"><b>COPY CODE</b></button><button class="btn" id="msBack"><b>DONE</b></button></div>`, sh => {
       const ta = sh.querySelector('textarea');
@@ -1000,7 +1062,7 @@ const UI = (() => {
     const kind = src.kind;
     const m = Object.assign(kind === 'element'
       ? { name: '', desc: '', color: '#7fd6ff', deep: '#2f4fa8', icon: 'arcane', moves: [{ from: 'fireball' }, { from: 'flame_dash' }, { from: 'frost_nova' }] }
-      : kind === 'enemy' ? { name: '', desc: '', type: 'grunt', el: 'fire', hat: null, hp: 100, dmg: 100, scale: 100, move: 100, rate: 35 }
+      : kind === 'enemy' ? { name: '', desc: '', type: 'grunt', el: 'fire', hat: null, hp: 100, dmg: 100, scale: 100, move: 100, rate: 35, traits: [] }
       : { name: '', desc: '', heroHp: 100, foeHp: 100, allDmg: 100, lowGrav: false }, src);
     if (kind === 'element') { const def = ['fireball', 'flame_dash', 'frost_nova']; m.moves = [0, 1, 2].map(i => Object.assign({ from: def[i], dmg: 100, cd: 100, size: 100, speed: 100, knock: 100, name: '' }, (src.moves || [])[i] || {})); }
     const R = Mods.RANGE;
@@ -1029,7 +1091,10 @@ const UI = (() => {
         <label class="me-field"><span>HAT</span><select data-f="hat"><option value="">None</option>${HATS.map(h => `<option value="${h.id}"${h.id === m.hat ? ' selected' : ''}>${esc(h.name)}</option>`).join('')}</select></label>
       </div>
       <div class="me-field"><span>BODY</span><div class="seg me-seg">${Mods.TYPES.map(t => `<button type="button" data-type="${t}" class="${t === m.type ? 'active' : ''}"><b>${ENEMY_TYPES[t].label.toUpperCase()}</b></button>`).join('')}</div></div>
-      <div class="me-sliders">${MOD_SLIDERS.enemy.map(([k, l, rk]) => slider(k, l, m[k], R[rk], 'data-f')).join('')}</div>`;
+      <div class="me-sliders">${MOD_SLIDERS.enemy.map(([k, l, rk]) => slider(k, l, m[k], R[rk], 'data-f')).join('')}</div>
+      <div class="me-field"><span>TRAITS & GIMMICKS · PICK UP TO ${Mods.MAX_TRAITS} · <i id="meTn">${(m.traits || []).length}/${Mods.MAX_TRAITS}</i></span>
+        <div class="me-traits">${Object.entries(Mods.TRAITS).map(([id, t]) => `<button type="button" class="me-trait${(m.traits || []).includes(id) ? ' on' : ''}" data-trait="${id}"><b>${t.name}</b><small>${t.desc}</small></button>`).join('')}</div></div>
+      <p class="mm-note">JOINS WAVES is how often it swaps into regular stages while mods are on. In your own maps you place it exactly, wave by wave.</p>`;
     else form = `
       <div class="me-sliders">${MOD_SLIDERS.rules.map(([k, l]) => slider(k, l, m[k], R[k], 'data-f')).join('')}</div>
       <button type="button" class="toggle${m.lowGrav ? ' on' : ''}" data-f="lowGrav">LOW GRAVITY<span class="sw"></span></button>`;
@@ -1065,6 +1130,13 @@ const UI = (() => {
       });
       sh.querySelectorAll('[data-em]').forEach(b => b.onclick = () => { m.icon = b.dataset.em; sh.querySelectorAll('.me-em.on').forEach(x => x.classList.remove('on')); b.classList.add('on'); Sfx.click(); check(); });
       sh.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { m.type = b.dataset.type; sh.querySelectorAll('[data-type]').forEach(x => x.classList.toggle('active', x === b)); Sfx.click(); check(); });
+      sh.querySelectorAll('[data-trait]').forEach(b => b.onclick = () => {
+        const t = b.dataset.trait, L = m.traits = m.traits || [];
+        if (L.includes(t)) L.splice(L.indexOf(t), 1);
+        else if (L.length >= Mods.MAX_TRAITS) { Sfx.denied(); toast(`UP TO ${Mods.MAX_TRAITS} TRAITS`); return; }
+        else L.push(t);
+        b.classList.toggle('on', L.includes(t)); sh.querySelector('#meTn').textContent = `${L.length}/${Mods.MAX_TRAITS}`; Sfx.click(); check();
+      });
       sh.querySelectorAll('.me-move').forEach(fs => {
         const mv = m.moves[+fs.dataset.mi];
         fs.querySelectorAll('[data-mf]').forEach(inp => inp.oninput = () => {
@@ -1082,6 +1154,38 @@ const UI = (() => {
       };
       sh.querySelector('#meBack').onclick = () => { Sfx.click(); closeModal(); };
     }, 'wide modedit');
+  }
+
+  // the map maker takes over the screen; it hands back a map to save or test
+  function openMapMaker(src, after) {
+    MapMaker.open(src, {
+      ic, esc, toast, click: () => Sfx.click(), denied: () => Sfx.denied(),
+      confirm(title, text, yes, fn) {
+        modal(`<h2>${title}</h2><p class="tip">${esc(text)}</p><div class="actions"><button class="btn danger" id="cfYes"><b>${yes}</b></button><button class="btn" id="cfNo"><b>STAY</b></button></div>`, sh => {
+          sh.querySelector('#cfYes').onclick = () => { Sfx.click(); closeModal(); fn(); };
+          sh.querySelector('#cfNo').onclick = () => { Sfx.click(); closeModal(); };
+        });
+      },
+      onSave(map) {
+        const r = Mods.save(map);
+        if (!r.ok) { Sfx.denied(); toast(r.reason.toUpperCase()); return r; }
+        Sfx.unlock(); toast(`SAVED ${r.mod.name.toUpperCase()}`); modsTab = 'mine';
+        return r;
+      },
+      onTest(map, draft) { startMap(map, draft); },
+      onExit() { if (after) after(); else { renderMods(); refreshHome(); } },
+    });
+  }
+  // play a modded map (from Mods, from Stages, or a test straight out of the map maker)
+  function startMap(map, draft) {
+    lastStart = { mode: 'map', map, draft: draft || null };
+    closeModal(); show(null);
+    Game.start({ mode: 'stage', map });
+    hudCache = {};
+    buildHud();
+    const realm = REALMS.find(r => r.id === map.theme) || REALMS[0];
+    setChip(realm.element, (draft ? 'TESTING · ' : 'MAP · ') + map.name.toUpperCase());
+    banner(map.name.toUpperCase(), '');
   }
 
   function renderCodex() { renderCodexList(); renderCodexDetail(); }
@@ -1842,6 +1946,7 @@ const UI = (() => {
       }, 'result');
       return;
     }
+    if (res.custom) { showMapResult(res, tiles, reward); return; }
     const { r, s } = res;
     const boss = s === STAGES_PER_REALM - 1;
     if (res.won) {
@@ -1884,6 +1989,26 @@ const UI = (() => {
         sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(r, s), { kind: 'retry', light: r === 0 }); };
       }, 'result');
     }
+  }
+
+  function showMapResult(res, tiles, reward) {
+    const L = lastStart && lastStart.mode === 'map' ? lastStart : null;
+    const editSrc = L && (L.draft || Mods.list().find(m => m.id === res.custom.id));
+    modal(`
+      <h2 class="${res.won ? 'win' : 'lose'}">${res.won ? 'MAP CLEARED!' : 'DEFEATED'}</h2>
+      <div class="result-content">
+        <p class="sub">${L && L.draft ? 'TEST RUN' : 'MODDED MAP'} · ${esc(res.custom.name.toUpperCase())}</p>
+        ${tiles}${reward}
+      </div>
+      ${resultActions(`<button class="btn" id="rMenu"><b>MENU</b></button>${editSrc ? '<button class="btn" id="rEdit"><b>EDIT MAP</b></button>' : ''}`, '<button class="btn primary" id="rRetry"><b>RETRY</b></button>', '')}`, sh => {
+      sh.querySelector('#rMenu').onclick = toMenu;
+      sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); startMap(L ? L.map : Mods.list().find(m => m.id === res.custom.id), L && L.draft); };
+      const e = sh.querySelector('#rEdit');
+      if (e) e.onclick = () => {
+        Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); show('shop'); setShopTab('mods');
+        openMapMaker(JSON.parse(JSON.stringify(editSrc)));
+      };
+    }, 'result');
   }
 
   function showDuelResult(res, tiles) {
@@ -2021,7 +2146,7 @@ const UI = (() => {
     startStage(r, s);
   }
 
-  function relaunch() { if (!lastStart) return; if (lastStart.mode === 'duel') { startDuel(lastStart.rival); return; } if (lastStart.mode === 'event') { startWinter(lastStart.i); return; } lastStart.mode === 'stage' ? startStage(lastStart.r, lastStart.s) : lastStart.mode === 'tutorial' ? startTutorial() : lastStart.mode === 'test' ? startTesting() : startEndless(); }
+  function relaunch() { if (!lastStart) return; if (lastStart.mode === 'map') { startMap(lastStart.map, lastStart.draft); return; } if (lastStart.mode === 'duel') { startDuel(lastStart.rival); return; } if (lastStart.mode === 'event') { startWinter(lastStart.i); return; } lastStart.mode === 'stage' ? startStage(lastStart.r, lastStart.s) : lastStart.mode === 'tutorial' ? startTutorial() : lastStart.mode === 'test' ? startTesting() : startEndless(); }
 
   // Testing ground: the tutorial island with a dummy that respawns; no waves, no rewards
   function startTesting() {
@@ -2319,7 +2444,7 @@ const UI = (() => {
     };
     Game.hooks.onCombo = n => { onCombo(n); if (Game.mode === 'stage' || Game.mode === 'endless' || Game.mode === 'duel' || Game.mode === 'event') Meta.track('combo', n); };
     Game.hooks.onRhythm = (mv, o = {}) => Rhythm.start(mv, pct => Game.endRhythm(pct, o.owner), o);
-    Game.hooks.onBoss = e => banner(e.ai.boss.name.toUpperCase(), 'boss');
+    Game.hooks.onBoss = e => banner(((e.ai.boss && e.ai.boss.name) || 'BOSS').toUpperCase(), 'boss');
     Game.hooks.onToast = (t, big) => (big ? banner(t.toUpperCase()) : toast(t.toUpperCase()));
     Game.hooks.onWave = (i, n, boss) => { if (!boss && (Game.mode === 'stage' || Game.mode === 'event') && i > 0) banner(i === n - 1 ? 'FINAL WAVE' : `WAVE ${i + 1}`); };
     Game.hooks.onKill = (e, ringout) => {
