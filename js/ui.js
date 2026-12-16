@@ -1756,6 +1756,7 @@ const UI = (() => {
     s.className = 'sheet ' + cls;
     s.innerHTML = html;
     Icons.hydrate(s);
+    Drop.enhance(s);
     m.classList.remove('hidden');
     if (keep) s.scrollTop = top;
     else { s.scrollTop = 0; s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; if (!/\b(streak)\b/.test(cls)) nudgeScroll(s, 'y'); }
@@ -1790,7 +1791,7 @@ const UI = (() => {
       }
     }, 2600));
   }
-  function closeModal() { $('modal').classList.add('hidden'); }
+  function closeModal() { Drop.close(); $('modal').classList.add('hidden'); }
   const modalOpen = () => !$('modal').classList.contains('hidden');
 
   function openSettings(fromPause) {
@@ -1843,7 +1844,18 @@ const UI = (() => {
     // the Arena never pauses: its menu opens over the running match (like a real online match)
     if (Game.mode !== 'duel') { Game.paused = true; Platform.gameplayStop(); }
     else { Game.setKey('left', false); Game.setKey('right', false); Game.release('attack'); }   // let go of held controls
-    const label = Game.mode === 'stage' ? `${REALMS[lastStart.r].name.toUpperCase()} · ${stageLabel(lastStart.r, lastStart.s)}` : Game.mode === 'tutorial' ? 'TRAINING' : Game.mode === 'test' ? 'TESTING' : Game.mode === 'duel' ? `ARENA${lastStart && lastStart.rival ? ' · VS ' + esc(lastStart.rival.name.toUpperCase()) : ''}` : 'ENDLESS';
+    const isMap = !!(lastStart && lastStart.mode === 'map');
+    const isDraft = !!(isMap && lastStart.draft);
+    const label = isMap
+      ? `${isDraft ? 'TESTING MAP' : 'CUSTOM MAP'} · ${esc(((lastStart.map && lastStart.map.name) || 'UNTITLED').toUpperCase())}`
+      : Game.mode === 'event'
+        ? `WINTERFEST · ${winterLabel(lastStart ? lastStart.i : 0)}`
+        : Game.mode === 'stage' && lastStart && REALMS[lastStart.r]
+          ? `${REALMS[lastStart.r].name.toUpperCase()} · ${stageLabel(lastStart.r, lastStart.s)}`
+          : Game.mode === 'tutorial' ? 'TRAINING'
+          : Game.mode === 'test' ? 'TESTING'
+          : Game.mode === 'duel' ? `ARENA${lastStart && lastStart.rival ? ' · VS ' + esc(lastStart.rival.name.toUpperCase()) : ''}`
+          : 'ENDLESS';
     if (Game.mode === 'duel') {
       // an Arena match cannot be restarted or re-equipped mid-fight; leaving it is a forfeit
       modal(`
@@ -1869,7 +1881,7 @@ const UI = (() => {
         <button class="btn" id="pRestart"><b>RESTART</b></button>
         <button class="btn" id="pLoadout"><b>CHANGE ELEMENTS</b></button>
         <button class="btn" id="pSettings"><b>SETTINGS</b></button>
-        <button class="btn danger" id="pQuit"><b>QUIT TO MENU</b></button>
+        <button class="btn danger" id="pQuit"><b>${isDraft ? 'BACK TO EDITOR' : 'QUIT TO MENU'}</b></button>
       </div>`, s => {
       s.querySelector('#pResume').onclick = resume;
       s.querySelector('#pRestart').onclick = () => { Sfx.click(); closeModal(); Game.quit(); relaunch(); };
@@ -1877,8 +1889,9 @@ const UI = (() => {
       s.querySelector('#pSettings').onclick = () => openSettings(true);
       s.querySelector('#pQuit').onclick = () => {
         Sfx.click(); closeModal();
-        // Quit always returns to the actual home screen, not back to stage selection.
         Game.quit();
+        if (isDraft) { openMapMaker(lastStart.draft); return; }
+        // Quit always returns to the actual home screen, not back to stage selection.
         Game.idleScene(0);
         show('home');
       };

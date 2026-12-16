@@ -39,7 +39,7 @@ const MapMaker = (() => {
         </div>
       </header>
       <nav class="mm-rail">${TOOLS.map(([id, icon, label]) => `<button data-tool="${id}" title="${label}" aria-label="${label}">${H.ic(icon)}<small>${label.split(' ')[0].toUpperCase()}</small></button>`).join('')}</nav>
-      <div class="mm-stage"><canvas id="mmCanvas"></canvas><p class="mm-hint" id="mmHint"></p></div>
+      <div class="mm-stage"><canvas id="mmCanvas"></canvas><div class="mm-selbar hidden" id="mmSelBar"></div><p class="mm-hint" id="mmHint"></p></div>
       <aside class="mm-side">
         <nav class="seg mm-tabs">${['inspect', 'look', 'waves', 'info'].map(t => `<button data-tab="${t}"><b>${t.toUpperCase()}</b></button>`).join('')}</nav>
         <div class="mm-panel" id="mmPanel"></div>
@@ -59,6 +59,7 @@ const MapMaker = (() => {
     loop();
   }
   function close() {
+    Drop.close();
     cancelAnimationFrame(raf);
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
@@ -243,7 +244,9 @@ const MapMaker = (() => {
       return;
     }
     // select
-    sel = hit; renderPanel();
+    sel = hit;
+    if (hit) tab = 'inspect';
+    renderPanel();
     if (hit) startDrag(p, hit);
   }
   function startDrag(p, s, already) {
@@ -338,6 +341,17 @@ const MapMaker = (() => {
       if (!r.ok) { deny(r.reason); return; }
       const draft = clone(map);
       close(); H.onTest(r.mod, draft);
+    } else if (act === 'del' && sel) {
+      snapshot(); erase(sel);
+    } else if (act === 'desel') {
+      H.click(); sel = null; renderPanel();
+    } else if (act === 'flip' && sel && sel.k === 'prop') {
+      snapshot(); map.props[sel.n].f = map.props[sel.n].f ? 0 : 1; H.click(); changed();
+    } else if (act === 'dupe' && sel && sel.k === 'island') {
+      if (map.islands.length >= Mods.MAPL.islands) { deny(`Up to ${Mods.MAPL.islands} islands.`); return; }
+      snapshot();
+      const d = clone(map.islands[sel.n]); d.x = clamp(d.x + 80, 140, 1460); d.y = clamp(d.y - 40, 260, 800); d.seed = Math.floor(Math.random() * 999998) + 1;
+      map.islands.push(d); sel = { k: 'island', n: map.islands.length - 1 }; changed(true); renderPanel(); H.click();
     }
   }
 
@@ -355,6 +369,23 @@ const MapMaker = (() => {
   const thumbs = {};
   const thumbOf = (kind, id) => thumbs[kind + id + map.accent] || (thumbs[kind + id + map.accent] = thumb(kind, id));
 
+  function renderSelBar() {
+    const bar = $('#mmSelBar');
+    if (!bar) return;
+    if (!sel) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
+    const name = sel.k === 'island' ? `ISLAND ${sel.n + 1}`
+      : sel.k === 'prop' ? MapKit.PROPS[map.props[sel.n].t].name.toUpperCase()
+      : sel.k === 'gadget' ? MapKit.GADGETS[map.gadgets[sel.n].t].name.toUpperCase()
+      : sel.k === 'spawn' ? `ENEMY SPAWN ${sel.n + 1}`
+      : 'HERO SPAWN';
+    const extra = sel.k === 'island' ? '<button type="button" class="btn small" data-act="dupe"><b>DUPLICATE</b></button>'
+      : sel.k === 'prop' ? '<button type="button" class="btn small" data-act="flip"><b>FLIP</b></button>' : '';
+    const del = sel.k !== 'hero' ? `<button type="button" class="btn small danger" data-act="del"><span>${H.ic('close')}</span><b>DELETE</b></button>` : '';
+    bar.innerHTML = `<span class="mm-sel-lbl"><b>${name}</b></span>${extra}${del}<button type="button" class="round mini" data-act="desel" aria-label="Deselect">${H.ic('close')}</button>`;
+    bar.classList.remove('hidden');
+    Icons.hydrate(bar);
+  }
+
   function renderPanel() {
     if (!root) return;
     root.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
@@ -364,7 +395,9 @@ const MapMaker = (() => {
     else if (tab === 'waves') P.innerHTML = wavesHtml();
     else P.innerHTML = infoHtml();
     Icons.hydrate(P);
+    Drop.enhance(P);
     bindPanel(P);
+    renderSelBar();
   }
   function inspectHtml() {
     const s = sel;

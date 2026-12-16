@@ -122,3 +122,162 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
 function fmt(n) {
   return n >= 10000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(Math.floor(n));
 }
+
+/* =========================================================================
+   Drop: built-in custom dropdown menus replacing native <select> popups on
+   both PC (anchored floating menu) and mobile (touch-friendly sheet picker).
+   ========================================================================= */
+const Drop = (() => {
+  let active = null; // { sel, btn, pop, sheet, onKey, onDown }
+
+  function close() {
+    if (!active) return;
+    const a = active; active = null;
+    a.btn.classList.remove('open');
+    a.btn.setAttribute('aria-expanded', 'false');
+    if (a.pop) a.pop.remove();
+    window.removeEventListener('keydown', a.onKey, true);
+    window.removeEventListener('pointerdown', a.onDown, true);
+    window.removeEventListener('resize', close);
+  }
+
+  function labelOf(sel) {
+    const o = sel.options[sel.selectedIndex];
+    return o ? o.textContent : '';
+  }
+
+  function titleOf(sel) {
+    if (sel.getAttribute('aria-label')) return sel.getAttribute('aria-label').toUpperCase();
+    const lbl = sel.closest('label');
+    const sp = lbl && lbl.querySelector('span');
+    return sp && sp.textContent.trim() ? sp.textContent.trim().toUpperCase() : 'SELECT';
+  }
+
+  function open(sel, btn) {
+    if (active && active.sel === sel) { close(); return; }
+    close();
+    const isMobile = document.body.classList.contains('touch') || window.innerWidth <= 600;
+    const pop = document.createElement('div');
+    pop.className = isMobile ? 'dd-overlay' : 'dd-pop';
+    pop.setAttribute('role', 'listbox');
+
+    const list = document.createElement('div');
+    list.className = isMobile ? 'dd-sheet' : 'dd-list';
+
+    if (isMobile) {
+      const head = document.createElement('div');
+      head.className = 'dd-head';
+      head.innerHTML = `<b>${titleOf(sel)}</b><button type="button" class="dd-x" aria-label="Close">✕</button>`;
+      head.querySelector('.dd-x').onclick = () => close();
+      list.appendChild(head);
+    }
+
+    const scroll = document.createElement('div');
+    scroll.className = 'dd-scroll';
+
+    const items = [];
+    const addOpt = opt => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'dd-opt' + (opt.value === sel.value ? ' on' : '');
+      b.dataset.v = opt.value;
+      b.innerHTML = `<span>${opt.textContent.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>${opt.value === sel.value ? '<i class="dd-chk">✓</i>' : ''}`;
+      b.onclick = e => {
+        e.stopPropagation();
+        if (sel.value !== opt.value) {
+          sel.value = opt.value;
+          btn.querySelector('.dd-val').textContent = opt.textContent;
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        close();
+        btn.focus();
+      };
+      scroll.appendChild(b);
+      items.push(b);
+    };
+
+    for (const child of sel.children) {
+      if (child.tagName === 'OPTGROUP') {
+        const g = document.createElement('div');
+        g.className = 'dd-grp';
+        g.textContent = child.label;
+        scroll.appendChild(g);
+        for (const o of child.children) if (o.tagName === 'OPTION') addOpt(o);
+      } else if (child.tagName === 'OPTION') {
+        addOpt(child);
+      }
+    }
+
+    list.appendChild(scroll);
+    pop.appendChild(list);
+    document.body.appendChild(pop);
+
+    btn.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
+
+    if (!isMobile) {
+      const r = btn.getBoundingClientRect();
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const w = Math.max(r.width, 160);
+      pop.style.minWidth = Math.min(w, vw - 16) + 'px';
+      pop.style.maxWidth = Math.min(320, vw - 16) + 'px';
+      const ph = Math.min(280, pop.offsetHeight || 240);
+      const below = vh - r.bottom - 8;
+      const above = r.top - 8;
+      const top = below >= ph || below >= above ? Math.min(r.bottom + 4, vh - ph - 8) : Math.max(8, r.top - ph - 4);
+      const left = clamp(r.left, 8, Math.max(8, vw - Math.max(w, pop.offsetWidth) - 8));
+      pop.style.top = top + 'px';
+      pop.style.left = left + 'px';
+      scroll.style.maxHeight = Math.max(120, Math.min(260, (below >= above ? below : above) - 8)) + 'px';
+    } else {
+      pop.onclick = e => { if (e.target === pop) close(); };
+    }
+
+    const curEl = scroll.querySelector('.dd-opt.on');
+    if (curEl) curEl.scrollIntoView({ block: 'nearest' });
+
+    let idx = Math.max(0, items.findIndex(x => x.classList.contains('on')));
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); e.stopPropagation();
+        idx = (idx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        items[idx] && items[idx].focus();
+      } else if (e.key === 'Enter' && document.activeElement && items.includes(document.activeElement)) {
+        e.preventDefault(); document.activeElement.click();
+      }
+    };
+    const onDown = e => {
+      if (!pop.contains(e.target) && !btn.contains(e.target)) close();
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('resize', close);
+    active = { sel, btn, pop, onKey, onDown };
+  }
+
+  function enhance(root) {
+    if (!root) return;
+    root.querySelectorAll('select').forEach(sel => {
+      if (sel.dataset.ddDone) return;
+      sel.dataset.ddDone = '1';
+      sel.classList.add('dd-native');
+      const wrap = document.createElement('div');
+      wrap.className = 'dd';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dd-btn';
+      btn.setAttribute('aria-haspopup', 'listbox');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.innerHTML = `<span class="dd-val"></span><span class="dd-chev" aria-hidden="true">▾</span>`;
+      btn.querySelector('.dd-val').textContent = labelOf(sel);
+      btn.onclick = e => { e.preventDefault(); e.stopPropagation(); open(sel, btn); };
+      sel.parentNode.insertBefore(wrap, sel);
+      wrap.appendChild(sel);
+      wrap.appendChild(btn);
+    });
+  }
+
+  return { enhance, close };
+})();
+
