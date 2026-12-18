@@ -2951,35 +2951,53 @@ body.touch #mapMods b { display: none; }
 .mm-play { position: absolute; right: 10px; top: calc(100% - 66px); display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--acc-ink); background: linear-gradient(135deg, var(--acc-hi), var(--acc)); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); }
 .mm-play .ic { width: 16px; height: 16px; }
 
-/* ===================== built-in custom dropdowns (Drop) ===================== */
+/* ===================== built-in drop-down menus (Drop, js/util.js) ===================== */
 .dd { position: relative; flex: 1; min-width: 0; display: flex; }
-.dd-native { position: absolute !important; opacity: 0 !important; pointer-events: none !important; width: 0 !important; height: 0 !important; margin: 0 !important; padding: 0 !important; }
-.dd-btn { width: 100%; min-width: 0; height: 38px; padding: 0 10px 0 12px; border: 0; border-radius: 4px; background: var(--ink-2, #161a25); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.1); color: var(--text); font-family: var(--font); font-weight: 600; font-size: 13.5px; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; transition: box-shadow 0.12s, background 0.12s; }
-.mm-foe .dd-btn { height: 32px; padding: 0 8px; font-size: 12px; }
-.dd-btn:hover { background: color-mix(in srgb, var(--acc) 8%, var(--ink-2, #161a25)); }
+.dd-native { position: absolute !important; opacity: 0 !important; pointer-events: none !important; width: 1px !important; height: 1px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; clip-path: inset(50%) !important; }
+.dd-btn { width: 100%; min-width: 0; min-height: 38px; padding: 0 10px 0 12px; border: 0; border-radius: 5px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03)); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.12); color: var(--text); font-family: var(--font); font-weight: 700; font-size: 13.5px; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: box-shadow 0.12s, background 0.12s; }
+.mm-foe .dd-btn { min-height: 32px; padding: 0 8px; font-size: 12px; }
+.dd-btn:hover { background: color-mix(in srgb, var(--acc) 10%, rgba(255, 255, 255, 0.04)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 55%, transparent); }
 .dd-btn:focus-visible, .dd-btn.open { outline: 0; box-shadow: inset 0 0 0 2px var(--acc); }
+.dd-btn:disabled { opacity: 0.5; cursor: default; }
 .dd-val { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dd-chev { flex: none; font-size: 11px; color: var(--muted); transition: transform 0.15s ease; }
+.dd-chev { flex: none; width: 14px; height: 14px; color: var(--muted); transition: transform 0.15s ease, color 0.15s; }
 .dd-btn.open .dd-chev { transform: rotate(180deg); color: var(--acc); }
+.dd-btn:hover .dd-chev { color: var(--acc); }
 
-/* PC floating popover */
-.dd-pop { position: fixed; z-index: 120; border-radius: 6px; background: #141824; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), inset 0 0 0 1.5px rgba(255, 255, 255, 0.14); overflow: hidden; animation: fade 0.12s ease; }
-.dd-list { display: flex; flex-direction: column; }
-.dd-scroll { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 4px; scrollbar-width: thin; }
-.dd-grp { padding: 7px 10px 3px; font-weight: 900; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
-.dd-opt { width: 100%; border: 0; border-radius: 4px; padding: 8px 10px; background: transparent; color: var(--text); font-family: var(--font); font-weight: 600; font-size: 13px; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; transition: background 0.1s; }
-.dd-opt:hover, .dd-opt:focus-visible { outline: 0; background: rgba(255, 255, 255, 0.08); }
-.dd-opt.on { background: color-mix(in srgb, var(--acc) 18%, transparent); color: #fff; font-weight: 800; }
-.dd-chk { font-style: normal; font-weight: 900; color: var(--acc); font-size: 12px; }
+/* PC: floating menu */
+.dd-pop { position: fixed; z-index: 400; border-radius: 7px; background: #141824; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), inset 0 0 0 1.5px rgba(255, 255, 255, 0.14), inset 0 2px 0 var(--acc); overflow: hidden; transform-origin: top center; animation: ddIn 0.12s ease-out; }
+.dd-pop.up { transform-origin: bottom center; box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.65), inset 0 0 0 1.5px rgba(255, 255, 255, 0.14), inset 0 -2px 0 var(--acc); }
+.dd-pop.closing { display: none; }
+@keyframes ddIn { from { opacity: 0; transform: translateY(-4px) scaleY(0.96); } to { opacity: 1; transform: none; } }
+.dd-list, .dd-sheet { display: flex; flex-direction: column; }
+.dd-scroll { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; padding: 5px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+.dd-grp { padding: 9px 10px 4px; font-weight: 900; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--acc); opacity: 0.85; }
+.dd-opt { width: 100%; border: 0; border-radius: 5px; padding: 8px 10px; background: transparent; color: var(--text); font-family: var(--font); font-weight: 600; font-size: 13px; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background 0.1s; }
+.dd-opt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-opt:hover, .dd-opt:focus-visible, .dd-opt:focus { outline: 0; background: rgba(255, 255, 255, 0.09); }
+.dd-opt:active { background: rgba(255, 255, 255, 0.14); }
+.dd-opt:disabled { opacity: 0.4; cursor: default; }
+.dd-opt.on { background: color-mix(in srgb, var(--acc) 20%, transparent); color: #fff; font-weight: 800; }
+.dd-chk { flex: none; width: 15px; height: 15px; color: var(--acc); visibility: hidden; }
+.dd-opt.on .dd-chk { visibility: visible; }
 
-/* Mobile bottom-sheet picker */
-.dd-overlay { position: fixed; inset: 0; z-index: 120; background: rgba(6, 8, 14, 0.72); display: flex; align-items: flex-end; justify-content: center; padding: 12px; animation: fade 0.15s ease; }
-.dd-sheet { width: min(440px, 100%); max-height: 70dvh; display: flex; flex-direction: column; border-radius: 12px; background: #141824; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7), inset 0 2px 0 var(--acc), inset 0 0 0 1px rgba(255, 255, 255, 0.12); overflow: hidden; }
-.dd-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
-.dd-head b { font-weight: 900; font-size: 12px; letter-spacing: 0.12em; color: var(--acc); }
-.dd-x { width: 32px; height: 32px; border: 0; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: var(--text); font-size: 14px; font-weight: 800; cursor: pointer; }
-.dd-overlay .dd-scroll { padding: 6px; max-height: calc(70dvh - 58px); }
-.dd-overlay .dd-opt { min-height: 44px; padding: 10px 14px; font-size: 14.5px; }
+/* touch and narrow screens: bottom sheet */
+.dd-overlay { position: fixed; inset: 0; z-index: 400; background: rgba(6, 8, 14, 0.68); display: flex; align-items: flex-end; justify-content: center; padding: 10px 10px max(10px, env(safe-area-inset-bottom)); animation: fade 0.15s ease; touch-action: none; }
+.dd-overlay.closing { opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+.dd-sheet { width: min(460px, 100%); max-height: min(72dvh, 560px); border-radius: 14px; background: #141824; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7), inset 0 2px 0 var(--acc), inset 0 0 0 1px rgba(255, 255, 255, 0.12); overflow: hidden; animation: ddUp 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.1); touch-action: pan-y; }
+.dd-overlay.closing .dd-sheet { transform: translateY(24px); transition: transform 0.15s ease-in; }
+@keyframes ddUp { from { transform: translateY(40px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+.dd-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 12px 10px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.dd-grip { position: absolute; left: 50%; top: 6px; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: rgba(255, 255, 255, 0.2); }
+.dd-head b { font-weight: 900; font-size: 12px; letter-spacing: 0.12em; color: var(--acc); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-x { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.08); color: var(--text); cursor: pointer; }
+.dd-x svg { width: 16px; height: 16px; }
+.dd-overlay .dd-scroll { padding: 6px 6px 8px; }
+.dd-overlay .dd-opt { min-height: 48px; padding: 10px 14px; font-size: 15px; }
+.dd-overlay .dd-opt + .dd-opt { margin-top: 2px; }
+.dd-overlay .dd-chk { width: 18px; height: 18px; }
+body.touch .dd-btn { min-height: 42px; font-size: 14px; }
+body.touch .mm-foe .dd-btn { min-height: 36px; font-size: 12.5px; }
 
 /* ===================== Map Maker floating selection bar ===================== */
 .mm-selbar { position: absolute; left: 50%; bottom: 38px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-radius: 8px; background: rgba(16, 20, 31, 0.94); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 55%, transparent); max-width: calc(100% - 16px); }
@@ -2995,3 +3013,24 @@ body.portrait #codex .shop-tabs button { flex-direction: column; justify-content
 body.portrait #codex .shop-tabs button .ic { width: 16px; height: 16px; }
 body.portrait #codex .shop-tabs button b { font-size: 8.5px; letter-spacing: 0.02em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ===================== Mods on phones: the list shows without guessing that it scrolls ===================== */
+.mods-short { display: none; }
+.more-cue { position: sticky; bottom: 4px; z-index: 6; flex: none; align-self: center; display: flex; align-items: center; gap: 6px; margin: -40px auto 0; padding: 8px 14px; border: 0; border-radius: 999px; background: rgba(13, 15, 23, 0.94); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), inset 0 0 0 1.5px var(--acc); color: var(--acc); font-family: var(--font); font-weight: 900; font-size: 11px; letter-spacing: 0.08em; cursor: pointer; -webkit-tap-highlight-color: transparent; animation: hintIn 0.3s ease; }
+.more-cue.hidden { display: none; }
+.more-cue svg { width: 14px; height: 14px; animation: hintBob 0.9s ease-in-out infinite; }
+.mods-list.has-more { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 46px), rgba(0, 0, 0, 0.35)); mask-image: linear-gradient(180deg, #000 calc(100% - 46px), rgba(0, 0, 0, 0.35)); }
+.mod-h-mine { margin-top: 2px; }
+body.touch .mods-long, body.portrait .mods-long { display: none; }
+body.touch .mods-short, body.portrait .mods-short { display: block; font-size: 12px; }
+body.touch .mods-card, body.portrait .mods-card { gap: 8px; padding: 12px; }
+body.portrait .mods-head { flex-direction: row; align-items: center; gap: 10px; }
+body.portrait .mods-head h3 { font-size: 18px; margin-bottom: 2px; }
+body.portrait .mods-head .toggle.big { flex: none; }
+/* the four "new" buttons become one compact row, so your mods start right under them */
+body.touch .mod-new, body.portrait .mod-new { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 0; }
+body.touch .mod-make, body.portrait .mod-make { grid-template-columns: 1fr; grid-template-rows: auto auto; justify-items: center; row-gap: 4px; padding: 8px 4px; text-align: center; }
+body.touch .mod-make .ic, body.portrait .mod-make .ic { grid-row: auto; width: 20px; height: 20px; }
+body.touch .mod-make b, body.portrait .mod-make b { font-size: 10px; letter-spacing: 0.04em; line-height: 1.15; }
+body.touch .mod-make small, body.portrait .mod-make small { display: none; }
+
+body.portrait .mods-head .toggle.big { min-width: 0; padding: 10px 12px; font-size: 12px; }

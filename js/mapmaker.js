@@ -12,7 +12,7 @@
 const MapMaker = (() => {
   let root = null, cv = null, ctx = null, H = null;   // H: helpers from the UI (ic, esc, toast, onSave, onTest, onExit)
   let map = null, isl = [], sel = null, tool = 'select', tab = 'look', propType = 'oak', gadType = 'pad';
-  let undo = [], drag = null, view = { k: 1, ox: 0, oy: 0 }, bg = null, bgKey = '', dirty = false, verdict = { ok: true }, raf = 0, t0 = 0;
+  let undo = [], drag = null, box = null, view = { k: 1, ox: 0, oy: 0 }, bg = null, bgKey = '', dirty = false, verdict = { ok: true }, raf = 0, t0 = 0;
   const $ = s => root.querySelector(s);
   const clone = o => JSON.parse(JSON.stringify(o));
   const TOOLS = [
@@ -25,7 +25,7 @@ const MapMaker = (() => {
   function open(src, helpers) {
     H = helpers;
     map = clone(src);
-    sel = null; tool = 'select'; tab = 'look'; undo = []; dirty = false;
+    sel = null; box = null; tool = 'select'; tab = 'look'; undo = []; dirty = false;
     root = document.createElement('div');
     root.id = 'mapMaker'; root.className = 'mm';
     root.innerHTML = `
@@ -165,10 +165,18 @@ const MapMaker = (() => {
     // island numbers (overlap messages name them)
     if (tool === 'select' || tool === 'island' || tool === 'erase') isl.forEach((q, i) => tag(c, q.left + 18, q.top + 20, String(i + 1), 'rgba(16,19,31,0.8)', '#fff'));
     // selection
-    const b = sel && boxOf(sel);
-    if (b) {
-      c.strokeStyle = '#ffffff'; c.lineWidth = 2.5; c.setLineDash([10, 6]); c.lineDashOffset = -t * 30;
+    for (const one of selItems()) {
+      const b = boxOf(one);
+      if (!b) continue;
+      c.strokeStyle = sel.k === 'multi' ? '#ff6b6b' : '#ffffff'; c.lineWidth = 2.5; c.setLineDash([10, 6]); c.lineDashOffset = -t * 30;
       c.strokeRect(b.l - 6, b.t - 6, b.r - b.l + 12, b.b - b.t + 12); c.setLineDash([]);
+    }
+    // the box being dragged out with the Select tool
+    if (box) {
+      const l = Math.min(box.x0, box.x1), r = Math.max(box.x0, box.x1), tp = Math.min(box.y0, box.y1), bt = Math.max(box.y0, box.y1);
+      c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(l, tp, r - l, bt - tp);
+      c.strokeStyle = '#ffffff'; c.lineWidth = 2; c.setLineDash([8, 6]); c.lineDashOffset = -t * 30;
+      c.strokeRect(l, tp, r - l, bt - tp); c.setLineDash([]);
     }
     c.restore();
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -202,6 +210,30 @@ const MapMaker = (() => {
     if (s.k === 'gadget') { const o = map.gadgets[s.n], q = o && isl[o.i], w = o && MapKit.GADGETS[o.t].w / 2; return q && { l: q.x + o.x - w, r: q.x + o.x + w, t: q.top - 36, b: q.top }; }
     if (s.k === 'prop') { const o = map.props[s.n], q = o && isl[o.i], k = o && o.s / 100; return q && { l: q.x + o.x - 40 * k, r: q.x + o.x + 40 * k, t: q.top - 150 * k, b: q.top }; }
     return null;
+  }
+  // a selection is one thing ({ k, n }) or several ({ k: 'multi', list: [...] })
+  const selItems = () => (!sel ? [] : sel.k === 'multi' ? sel.list : [sel]);
+  // everything the Select tool's box touches: small things by their middle, islands only when wholly inside
+  function inBox(l, r, t, b) {
+    const out = [], mid = o => { const q = boxOf(o); return q && (q.l + q.r) / 2 >= l && (q.l + q.r) / 2 <= r && (q.t + q.b) / 2 >= t && (q.t + q.b) / 2 <= b; };
+    const whole = o => { const q = boxOf(o); return q && q.l >= l && q.r <= r && q.t >= t && q.b <= b; };
+    map.islands.forEach((_, n) => { if (whole({ k: 'island', n })) out.push({ k: 'island', n }); });
+    map.props.forEach((_, n) => { if (mid({ k: 'prop', n })) out.push({ k: 'prop', n }); });
+    map.gadgets.forEach((_, n) => { if (mid({ k: 'gadget', n })) out.push({ k: 'gadget', n }); });
+    map.spawns.forEach((_, n) => { if (mid({ k: 'spawn', n })) out.push({ k: 'spawn', n }); });
+    return out;
+  }
+  function selectAll() {
+    const list = [
+      ...map.props.map((_, n) => ({ k: 'prop', n })), ...map.gadgets.map((_, n) => ({ k: 'gadget', n })),
+      ...map.spawns.map((_, n) => ({ k: 'spawn', n })),
+    ];
+    setSel(list);
+  }
+  function setSel(list) {
+    sel = !list.length ? null : list.length === 1 ? list[0] : { k: 'multi', list };
+    if (sel) tab = 'inspect';
+    renderPanel();
   }
   // the island surface a point should land on: the one whose top is nearest below (or just above) it
   function surfaceAt(p, pad) {
@@ -243,17 +275,22 @@ const MapMaker = (() => {
       startDrag(p, sel, true);
       return;
     }
-    // select
-    sel = hit;
-    if (hit) tab = 'inspect';
+    // select: tap a thing to pick it (and drag to move it), or drag across empty sky to box-select
+    if (!hit) {
+      sel = null; renderPanel();
+      box = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      return;
+    }
+    sel = hit; tab = 'inspect';
     renderPanel();
-    if (hit) startDrag(p, hit);
+    startDrag(p, hit);
   }
   function startDrag(p, s, already) {
     const o = s.k === 'island' ? map.islands[s.n] : null;
     drag = { s, p0: p, o0: o ? { x: o.x, y: o.y } : null, moved: false, snapped: !!already };
   }
   function onMove(e) {
+    if (box && root) { const p = toWorld(e); box.x1 = p.x; box.y1 = p.y; return; }
     if (!drag || !root) return;
     const p = toWorld(e), s = drag.s;
     if (!drag.moved && Math.hypot(p.x - drag.p0.x, p.y - drag.p0.y) < 6) return;
@@ -271,34 +308,56 @@ const MapMaker = (() => {
     }
     check();
   }
-  function onUp() { if (drag) { if (drag.moved && drag.s.k === 'island') changed(true); drag = null; } }
+  function onUp() {
+    if (box) {
+      const b = box; box = null;
+      const l = Math.min(b.x0, b.x1), r = Math.max(b.x0, b.x1), t = Math.min(b.y0, b.y1), bt = Math.max(b.y0, b.y1);
+      if (r - l < 12 && bt - t < 12) return;   // a plain tap on empty sky just clears the selection
+      const got = inBox(l, r, t, bt);
+      if (got.length) H.click();
+      setSel(got);
+      return;
+    }
+    if (drag) { if (drag.moved && drag.s.k === 'island') changed(true); drag = null; } }
   function onKey(e) {
     if (!root || /INPUT|SELECT|TEXTAREA/.test(document.activeElement && document.activeElement.tagName)) return;
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); snapshot(); erase(sel); }
+    if (e.key === 'a' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (tool !== 'select') setTool('select'); selectAll(); }
     if (e.key === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doUndo(); }
     if (e.key === 'Escape') { sel = null; renderPanel(); }
   }
   const snap = (v, g) => Math.round(v / g) * g;
   function deny(msg) { H.denied(); H.toast(msg.toUpperCase()); }
 
+  // removing things keeps every index that points at them (waves, the hero, items on islands) right
+  function removeSpawn(n) {
+    map.spawns.splice(n, 1);
+    for (const w of map.waves) for (const e of w) { if (e.sp === n) e.sp = -1; else if (e.sp > n) e.sp--; }
+  }
+  function removeIsland(n) {
+    for (let k = map.spawns.length - 1; k >= 0; k--) if (map.spawns[k].i === n) removeSpawn(k);
+    map.islands.splice(n, 1);
+    const fix = arr => arr.filter(o => o.i !== n).map(o => (o.i > n ? Object.assign(o, { i: o.i - 1 }) : o));
+    map.props = fix(map.props); map.gadgets = fix(map.gadgets); map.spawns = fix(map.spawns);
+    if (map.hero.i === n) map.hero = { i: 0, x: 0 }; else if (map.hero.i > n) map.hero.i--;
+  }
+  // snapshot() comes first; a refusal drops that snapshot again
   function erase(s) {
-    if (s.k === 'island') {
-      if (map.islands.length <= 1) { undo.pop(); deny('A map needs at least one island.'); return; }
-      const n = s.n;
-      map.islands.splice(n, 1);
-      const fix = arr => arr.filter(o => o.i !== n).map(o => (o.i > n ? Object.assign(o, { i: o.i - 1 }) : o));
-      map.props = fix(map.props); map.gadgets = fix(map.gadgets); map.spawns = fix(map.spawns);
-      for (const w of map.waves) for (const e of w) if (e.sp >= map.spawns.length) e.sp = -1;
-      if (map.hero.i === n) map.hero = { i: 0, x: 0 }; else if (map.hero.i > n) map.hero.i--;
-      changed(true);
-    } else if (s.k === 'hero') { undo.pop(); deny('The hero spawn can be moved, not removed.'); return; }
-    else if (s.k === 'spawn') {
-      map.spawns.splice(s.n, 1);
-      for (const w of map.waves) for (const e of w) { if (e.sp === s.n) e.sp = -1; else if (e.sp > s.n) e.sp--; }
-      changed();
-    } else if (s.k === 'gadget') { map.gadgets.splice(s.n, 1); changed(); }
-    else if (s.k === 'prop') { map.props.splice(s.n, 1); changed(); }
+    const list = (s.k === 'multi' ? s.list : [s]).filter(o => o.k !== 'hero');
+    if (!list.length) { undo.pop(); deny('The hero spawn can be moved, not removed.'); return; }
+    const of = k => list.filter(o => o.k === k).map(o => o.n).sort((x, y) => y - x);
+    let isls = of('island'), kept = false;
+    if (isls.length >= map.islands.length) { isls = isls.slice(0, map.islands.length - 1); kept = true; }
+    if (!isls.length && kept && list.length === 1) { undo.pop(); deny('A map needs at least one island.'); return; }
+    for (const n of of('prop')) map.props.splice(n, 1);
+    for (const n of of('gadget')) map.gadgets.splice(n, 1);
+    for (const n of of('spawn')) removeSpawn(n);
+    for (const n of isls) removeIsland(n);
+    changed(isls.length > 0);
     H.click(); sel = null; renderPanel();
+    const gone = list.length - (kept ? 1 : 0);
+    if (kept) H.toast('KEPT ONE ISLAND · A MAP NEEDS AT LEAST ONE');
+    else if (gone > 1) H.toast(`DELETED ${gone} THINGS · UNDO BRINGS THEM BACK`);
   }
   function doUndo() {
     if (!undo.length) { H.denied(); return; }
@@ -307,10 +366,10 @@ const MapMaker = (() => {
 
   /* ------------------------------------------------------------- toolbar */
   function setTool(t) {
-    tool = t;
+    tool = t; box = null;
     root.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
     const hints = {
-      select: 'Tap anything to select it, then drag to move. Islands snap to a grid; everything else sticks to island tops.',
+      select: 'Tap a thing to select it and drag to move it. Drag across empty sky to select several, then Delete. Islands snap to a grid.',
       island: 'Tap empty sky to add an island. Drag islands to move them; set size and motion in Inspect.',
       hero: 'Tap an island to set where you start.',
       spawn: 'Tap an island to add an enemy spawn point. Pick spawn points for each group in Waves.',
@@ -369,18 +428,23 @@ const MapMaker = (() => {
   const thumbs = {};
   const thumbOf = (kind, id) => thumbs[kind + id + map.accent] || (thumbs[kind + id + map.accent] = thumb(kind, id));
 
+  function selName(o) {
+    return o.k === 'island' ? `ISLAND ${o.n + 1}`
+      : o.k === 'prop' ? MapKit.PROPS[map.props[o.n].t].name.toUpperCase()
+      : o.k === 'gadget' ? MapKit.GADGETS[map.gadgets[o.n].t].name.toUpperCase()
+      : o.k === 'spawn' ? `ENEMY SPAWN ${o.n + 1}`
+      : 'HERO SPAWN';
+  }
+  // floating bar over the map for whatever is selected: its name, quick actions and Delete
   function renderSelBar() {
     const bar = $('#mmSelBar');
     if (!bar) return;
-    if (!sel) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
-    const name = sel.k === 'island' ? `ISLAND ${sel.n + 1}`
-      : sel.k === 'prop' ? MapKit.PROPS[map.props[sel.n].t].name.toUpperCase()
-      : sel.k === 'gadget' ? MapKit.GADGETS[map.gadgets[sel.n].t].name.toUpperCase()
-      : sel.k === 'spawn' ? `ENEMY SPAWN ${sel.n + 1}`
-      : 'HERO SPAWN';
-    const extra = sel.k === 'island' ? '<button type="button" class="btn small" data-act="dupe"><b>DUPLICATE</b></button>'
+    if (!sel || tool !== 'select' && tool !== 'island') { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
+    const multi = sel.k === 'multi';
+    const name = multi ? `${sel.list.length} SELECTED` : selName(sel);
+    const extra = multi ? '' : sel.k === 'island' ? '<button type="button" class="btn small" data-act="dupe"><b>DUPLICATE</b></button>'
       : sel.k === 'prop' ? '<button type="button" class="btn small" data-act="flip"><b>FLIP</b></button>' : '';
-    const del = sel.k !== 'hero' ? `<button type="button" class="btn small danger" data-act="del"><span>${H.ic('close')}</span><b>DELETE</b></button>` : '';
+    const del = multi || sel.k !== 'hero' ? `<button type="button" class="btn small danger" data-act="del"><span>${H.ic('close')}</span><b>DELETE</b></button>` : '';
     bar.innerHTML = `<span class="mm-sel-lbl"><b>${name}</b></span>${extra}${del}<button type="button" class="round mini" data-act="desel" aria-label="Deselect">${H.ic('close')}</button>`;
     bar.classList.remove('hidden');
     Icons.hydrate(bar);
@@ -402,7 +466,13 @@ const MapMaker = (() => {
   function inspectHtml() {
     const s = sel;
     let h = '';
-    if (s && s.k === 'island') {
+    if (s && s.k === 'multi') {
+      const count = {};
+      for (const o of s.list) { const k = o.k === 'island' ? 'Islands' : o.k === 'prop' ? 'Props' : o.k === 'gadget' ? 'Gadgets' : 'Enemy spawns'; count[k] = (count[k] || 0) + 1; }
+      h = `<h4 class="mm-h">${s.list.length} SELECTED</h4>
+        <p class="mm-note">${Object.entries(count).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(', ')}. Deleting an island also removes what stands on it.</p>
+        <div class="mm-row"><button class="btn small danger" data-do="del"><b>DELETE ALL ${s.list.length}</b></button><button class="btn small" data-act="desel"><b>DESELECT</b></button></div>`;
+    } else if (s && s.k === 'island') {
       const d = map.islands[s.n];
       h = `<h4 class="mm-h">ISLAND ${s.n + 1}</h4>
         ${range('w', 'WIDTH', d.w, 200, 1000, 40)}

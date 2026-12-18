@@ -77,13 +77,22 @@
 
   /* ------------------------------------------------------------- loop */
   let last = performance.now();
+  // The next frame is booked first, and each step is guarded: one bad frame (say, from odd data in a
+  // mod) is logged and skipped instead of stopping the loop for good, which froze the whole game.
+  let lastErr = 0;
+  const guard = (fn, dt) => {
+    try { fn(dt); } catch (err) {
+      const t = performance.now();
+      if (t - lastErr > 2000) { lastErr = t; console.error(err); }
+    }
+  };
   function frame(now) {
+    requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    Game.update(dt);
-    Game.render();
-    UI.tick();
-    requestAnimationFrame(frame);
+    guard(Game.update, dt);
+    guard(Game.render);
+    guard(UI.tick);
   }
   requestAnimationFrame(frame);
 })();

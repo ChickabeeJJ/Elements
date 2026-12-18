@@ -981,6 +981,7 @@ const UI = (() => {
           <button class="mod-make" data-new="rules">${ic('gear')}<b>NEW RULES</b><small>Health, damage and gravity</small></button>
           <button class="mod-make" data-new="map">${ic('map')}<b>NEW MAP</b><small>Build a stage in the map maker</small></button>
         </div>
+        <h4 class="mod-h mod-h-mine">MY MODS · ${L.length}</h4>
         ${L.length ? L.map(m => modRow(m)).join('') : '<p class="mod-empty">No mods yet. Make one above, or install one from Community.</p>'}`
       : `<div class="mod-import">
           <label for="modCode"><b>INSTALL A SHARED MOD</b><small>Paste a code a friend sent you. Every code is checked before it installs.</small></label>
@@ -992,13 +993,14 @@ const UI = (() => {
         ${Mods.FEATURED.filter(m => m.kind !== 'map').map(m => modRow(m, true)).join('')}`;
     pane.innerHTML = `<div class="mods-card card">
       <header class="mods-head">
-        <div><h3>MODS</h3><p>Make your own elements, foes, rules and maps. <b>While mods are on, play earns no gems, stars, quest progress or trophies, and the Arena is closed.</b> Modded maps never pay out.</p></div>
+        <div><h3>MODS</h3><p class="mods-long">Make your own elements, foes, rules and maps. <b>While mods are on, play earns no gems, stars, quest progress or trophies, and the Arena is closed.</b> Modded maps never pay out.</p><p class="mods-short"><b>Modded play earns no rewards.</b> The Arena is closed while mods are on.</p></div>
         <button class="toggle big${on ? ' on' : ''}" id="modsMaster"><b>${on ? 'MODS ON' : 'MODS OFF'}</b><span class="sw"></span></button>
       </header>
       <nav class="seg mods-tabs"><button data-mtab="mine" class="${modsTab === 'mine' ? 'active' : ''}">${ic('mods')}<b>MY MODS</b><i>${L.length}</i></button><button data-mtab="community" class="${modsTab === 'community' ? 'active' : ''}">${ic('user')}<b>COMMUNITY</b></button></nav>
       <div class="mods-list">${body}</div>
     </div>`;
     Icons.hydrate(pane);
+    moreCue(pane.querySelector('.mods-list'), '.mod-row');
     const q = sel => pane.querySelectorAll(sel);
     $('modsMaster').onclick = () => {
       Sfx.click(); Mods.setOn(!Mods.isOn());
@@ -1765,6 +1767,41 @@ const UI = (() => {
 
   // touch screens: a scrollable menu left untouched for a moment shows a small scroll nudge and a hint
   const nudges = new Map();
+  // Touch screens: a list that runs past the bottom of the screen shows a "N MORE BELOW" button pinned
+  // to its bottom edge (and a fade), so it's plain there's more to see. A tap scrolls down; the button
+  // goes once the end is in view. countSel counts the items still out of sight.
+  let cueNow = null, cueResize = false;
+  function moreCue(el, countSel) {
+    if (!el) return;
+    let cue = el.querySelector(':scope > .more-cue');
+    if (!cue) {
+      cue = document.createElement('button');
+      cue.type = 'button';
+      cue.className = 'more-cue hidden';
+      cue.innerHTML = '<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      cue.onclick = () => { Sfx.click(); el.scrollBy({ top: Math.max(120, el.clientHeight * 0.75), behavior: 'smooth' }); };
+      el.appendChild(cue);
+    }
+    const update = () => {
+      const left = el.scrollHeight - el.scrollTop - el.clientHeight;
+      const show = document.body.classList.contains('touch') && left > 24;
+      el.classList.toggle('has-more', show);
+      cue.classList.toggle('hidden', !show);
+      if (!show) return;
+      const bottom = el.getBoundingClientRect().bottom - 8;
+      const n = countSel ? [...el.querySelectorAll(countSel)].filter(x => x.getBoundingClientRect().top > bottom - 30).length : 0;
+      cue.querySelector('span').textContent = n > 0 ? `${n} MORE BELOW` : 'MORE BELOW';
+    };
+    if (!el._cue) {
+      el._cue = true;
+      el.addEventListener('scroll', () => { cancelAnimationFrame(el._cueRaf); el._cueRaf = requestAnimationFrame(update); }, { passive: true });
+    }
+    cueNow = update;
+    if (!cueResize) { cueResize = true; window.addEventListener('resize', () => requestAnimationFrame(() => cueNow && cueNow())); }
+    requestAnimationFrame(update);
+    setTimeout(update, 400);   // after fonts and icons settle
+  }
+
   function nudgeScroll(el, axis) {
     if (!document.body.classList.contains('touch') || !el) return;
     clearTimeout(nudges.get(el));
@@ -1844,6 +1881,17 @@ const UI = (() => {
     // the Arena never pauses: its menu opens over the running match (like a real online match)
     if (Game.mode !== 'duel') { Game.paused = true; Platform.gameplayStop(); }
     else { Game.setKey('left', false); Game.setKey('right', false); Game.release('attack'); }   // let go of held controls
+    // The menu must always open once the game is paused: a run that can't be named (a modded map has
+    // no realm or stage number) used to throw here and left the game paused with no menu, frozen.
+    try { buildPause(); } catch (err) {
+      console.error(err);
+      modal(`<h2>PAUSED</h2><div class="pause-stack"><button class="btn primary" id="pResume"><b>RESUME</b></button><button class="btn danger" id="pQuit"><b>QUIT TO MENU</b></button></div>`, s => {
+        s.querySelector('#pResume').onclick = resume;
+        s.querySelector('#pQuit').onclick = () => { Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); show('home'); };
+      }, 'pause');
+    }
+  }
+  function buildPause() {
     const isMap = !!(lastStart && lastStart.mode === 'map');
     const isDraft = !!(isMap && lastStart.draft);
     const label = isMap

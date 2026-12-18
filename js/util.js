@@ -124,78 +124,93 @@ function fmt(n) {
 }
 
 /* =========================================================================
-   Drop: built-in custom dropdown menus replacing native <select> popups on
-   both PC (anchored floating menu) and mobile (touch-friendly sheet picker).
+   Drop: the game's own drop-down menus. Every <select> in the page is swapped
+   for a Drop button the moment it appears (a MutationObserver watches the
+   whole page), so no browser or OS picker ever opens, on PC or on phones.
+   The hidden <select> stays as the value holder, so code that reads
+   .value or listens for input/change keeps working unchanged.
+   - PC: a floating menu under (or over) the button. Arrow keys, Home/End,
+     type-to-find, Enter or Space to pick, Esc or Tab to close.
+   - Touch / narrow screens: a bottom sheet with large rows.
    ========================================================================= */
 const Drop = (() => {
-  let active = null; // { sel, btn, pop, sheet, onKey, onDown }
-
-  function close() {
-    if (!active) return;
-    const a = active; active = null;
-    a.btn.classList.remove('open');
-    a.btn.setAttribute('aria-expanded', 'false');
-    if (a.pop) a.pop.remove();
-    window.removeEventListener('keydown', a.onKey, true);
-    window.removeEventListener('pointerdown', a.onDown, true);
-    window.removeEventListener('resize', close);
-  }
+  let active = null;   // { sel, btn, pop, items, cleanup }
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const isSheet = () => document.body.classList.contains('touch') || window.innerWidth <= 600 || (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
 
   function labelOf(sel) {
     const o = sel.options[sel.selectedIndex];
     return o ? o.textContent : '';
   }
-
   function titleOf(sel) {
     if (sel.getAttribute('aria-label')) return sel.getAttribute('aria-label').toUpperCase();
-    const lbl = sel.closest('label');
-    const sp = lbl && lbl.querySelector('span');
-    return sp && sp.textContent.trim() ? sp.textContent.trim().toUpperCase() : 'SELECT';
+    const lbl = sel.closest('label, .me-field, .mm-field');
+    const sp = lbl && lbl.querySelector('span, small');
+    return sp && sp.textContent.trim() ? sp.textContent.trim().toUpperCase() : 'CHOOSE';
+  }
+  function sync(sel) {
+    const btn = sel && sel._ddBtn;
+    if (!btn) return;
+    btn.querySelector('.dd-val').textContent = labelOf(sel);
+    btn.disabled = sel.disabled;
   }
 
-  function open(sel, btn) {
-    if (active && active.sel === sel) { close(); return; }
+  function close(refocus) {
+    if (!active) return;
+    const a = active; active = null;
+    a.cleanup();
+    a.btn.classList.remove('open');
+    a.btn.setAttribute('aria-expanded', 'false');
+    a.pop.classList.add('closing');
+    setTimeout(() => a.pop.remove(), a.pop.classList.contains('dd-overlay') ? 160 : 0);
+    if (refocus && document.contains(a.btn)) a.btn.focus({ preventScroll: true });
+  }
+
+  function pick(sel, opt) {
+    if (sel.value !== opt.value) {
+      sel.value = opt.value;
+      sync(sel);
+      // both events: some screens listen for input, others for change
+      sel.dispatchEvent(new Event('input', { bubbles: true }));
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  function open(sel, btn, fromKey) {
+    if (active && active.sel === sel) { close(true); return; }
     close();
-    const isMobile = document.body.classList.contains('touch') || window.innerWidth <= 600;
+    if (sel.disabled) return;
+    const sheet = isSheet();
     const pop = document.createElement('div');
-    pop.className = isMobile ? 'dd-overlay' : 'dd-pop';
-    pop.setAttribute('role', 'listbox');
-
+    pop.className = sheet ? 'dd-overlay' : 'dd-pop';
     const list = document.createElement('div');
-    list.className = isMobile ? 'dd-sheet' : 'dd-list';
-
-    if (isMobile) {
+    list.className = sheet ? 'dd-sheet' : 'dd-list';
+    list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', titleOf(sel));
+    if (sheet) {
       const head = document.createElement('div');
       head.className = 'dd-head';
-      head.innerHTML = `<b>${titleOf(sel)}</b><button type="button" class="dd-x" aria-label="Close">✕</button>`;
-      head.querySelector('.dd-x').onclick = () => close();
+      head.innerHTML = `<i class="dd-grip" aria-hidden="true"></i><b>${esc(titleOf(sel))}</b><button type="button" class="dd-x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>`;
+      head.querySelector('.dd-x').onclick = e => { e.stopPropagation(); close(true); };
       list.appendChild(head);
     }
-
     const scroll = document.createElement('div');
     scroll.className = 'dd-scroll';
-
     const items = [];
     const addOpt = opt => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'dd-opt' + (opt.value === sel.value ? ' on' : '');
-      b.dataset.v = opt.value;
-      b.innerHTML = `<span>${opt.textContent.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>${opt.value === sel.value ? '<i class="dd-chk">✓</i>' : ''}`;
-      b.onclick = e => {
-        e.stopPropagation();
-        if (sel.value !== opt.value) {
-          sel.value = opt.value;
-          btn.querySelector('.dd-val').textContent = opt.textContent;
-          sel.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        close();
-        btn.focus();
-      };
+      const on = opt.value === sel.value;
+      b.className = 'dd-opt' + (on ? ' on' : '');
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.tabIndex = -1;
+      b.disabled = opt.disabled;
+      b.innerHTML = `<span>${esc(opt.textContent)}</span><svg class="dd-chk" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      b.onclick = e => { e.stopPropagation(); pick(sel, opt); close(true); };
       scroll.appendChild(b);
       items.push(b);
     };
-
     for (const child of sel.children) {
       if (child.tagName === 'OPTGROUP') {
         const g = document.createElement('div');
@@ -203,81 +218,141 @@ const Drop = (() => {
         g.textContent = child.label;
         scroll.appendChild(g);
         for (const o of child.children) if (o.tagName === 'OPTION') addOpt(o);
-      } else if (child.tagName === 'OPTION') {
-        addOpt(child);
-      }
+      } else if (child.tagName === 'OPTION') addOpt(child);
     }
-
     list.appendChild(scroll);
     pop.appendChild(list);
     document.body.appendChild(pop);
-
     btn.classList.add('open');
     btn.setAttribute('aria-expanded', 'true');
 
-    if (!isMobile) {
-      const r = btn.getBoundingClientRect();
-      const vw = window.innerWidth, vh = window.innerHeight;
-      const w = Math.max(r.width, 160);
-      pop.style.minWidth = Math.min(w, vw - 16) + 'px';
-      pop.style.maxWidth = Math.min(320, vw - 16) + 'px';
-      const ph = Math.min(280, pop.offsetHeight || 240);
-      const below = vh - r.bottom - 8;
-      const above = r.top - 8;
-      const top = below >= ph || below >= above ? Math.min(r.bottom + 4, vh - ph - 8) : Math.max(8, r.top - ph - 4);
-      const left = clamp(r.left, 8, Math.max(8, vw - Math.max(w, pop.offsetWidth) - 8));
-      pop.style.top = top + 'px';
-      pop.style.left = left + 'px';
-      scroll.style.maxHeight = Math.max(120, Math.min(260, (below >= above ? below : above) - 8)) + 'px';
+    if (!sheet) {
+      const r = btn.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+      const w = Math.min(Math.max(r.width, 170), vw - 16);
+      pop.style.minWidth = w + 'px';
+      pop.style.maxWidth = Math.max(w, Math.min(340, vw - 16)) + 'px';
+      const below = vh - r.bottom - 10, above = r.top - 10;
+      const down = below >= 200 || below >= above;
+      const room = Math.max(120, Math.min(300, down ? below : above));
+      scroll.style.maxHeight = room + 'px';
+      const ph = Math.min(pop.offsetHeight || room, room + 10);
+      pop.style.top = (down ? r.bottom + 4 : Math.max(8, r.top - ph - 4)) + 'px';
+      pop.style.left = clamp(r.left, 8, Math.max(8, vw - (pop.offsetWidth || w) - 8)) + 'px';
+      pop.classList.toggle('up', !down);
     } else {
-      pop.onclick = e => { if (e.target === pop) close(); };
+      pop.onclick = e => { if (e.target === pop) close(true); };
     }
 
-    const curEl = scroll.querySelector('.dd-opt.on');
-    if (curEl) curEl.scrollIntoView({ block: 'nearest' });
+    let idx = items.findIndex(x => x.classList.contains('on'));
+    if (idx < 0) idx = 0;
+    const cur = items[idx];
+    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    const focusAt = (i, d = 1) => {
+      if (!items.length) return;
+      for (let n = 0; n < items.length; n++) {
+        const k = ((i + n * d) % items.length + items.length) % items.length;
+        if (!items[k].disabled) { idx = k; break; }
+      }
+      items[idx].focus({ preventScroll: true });
+      items[idx].scrollIntoView({ block: 'nearest' });
+    };
+    // keyboard users land on the current choice; a tap leaves focus alone (no outline flash)
+    if (fromKey || !sheet) setTimeout(() => { if (active && active.pop === pop) focusAt(idx); }, 0);
 
-    let idx = Math.max(0, items.findIndex(x => x.classList.contains('on')));
+    let typed = '', typedT = 0;
     const onKey = e => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); return; }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault(); e.stopPropagation();
-        idx = (idx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-        items[idx] && items[idx].focus();
-      } else if (e.key === 'Enter' && document.activeElement && items.includes(document.activeElement)) {
-        e.preventDefault(); document.activeElement.click();
+      const k = e.key;
+      if (k !== 'Tab') e.stopPropagation();   // while a menu is open, keys belong to it, not the game or editor behind
+      if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+      if (k === 'Tab') { close(); return; }
+      if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); focusAt(idx + (k === 'ArrowDown' ? 1 : -1), k === 'ArrowDown' ? 1 : -1); return; }
+      if (k === 'Home' || k === 'End') { e.preventDefault(); e.stopPropagation(); focusAt(k === 'Home' ? 0 : items.length - 1, k === 'Home' ? 1 : -1); return; }
+      if ((k === 'Enter' || k === ' ') && items.includes(document.activeElement)) { e.preventDefault(); e.stopPropagation(); document.activeElement.click(); return; }
+      if (k.length === 1 && /\S/.test(k) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.stopPropagation();
+        const now = performance.now();
+        typed = (now - typedT < 700 ? typed : '') + k.toLowerCase(); typedT = now;
+        const hit = items.findIndex(b => !b.disabled && b.textContent.trim().toLowerCase().startsWith(typed));
+        if (hit >= 0) focusAt(hit);
       }
     };
-    const onDown = e => {
-      if (!pop.contains(e.target) && !btn.contains(e.target)) close();
-    };
+    const onDown = e => { if (!pop.contains(e.target) && !btn.contains(e.target)) close(); };
+    // a fixed menu would drift away from its button if the page behind it scrolls
+    const onScroll = e => { if (!sheet && !pop.contains(e.target)) close(); };
+    const onResize = () => close();
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('resize', close);
-    active = { sel, btn, pop, onKey, onDown };
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
+    active = {
+      sel, btn, pop, items,
+      cleanup() {
+        window.removeEventListener('keydown', onKey, true);
+        window.removeEventListener('pointerdown', onDown, true);
+        window.removeEventListener('scroll', onScroll, true);
+        window.removeEventListener('resize', onResize);
+      },
+    };
   }
 
+  function upgrade(sel) {
+    if (sel._ddBtn || sel.dataset.ddSkip != null) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'dd';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dd-btn';
+    btn.setAttribute('aria-haspopup', 'listbox');
+    btn.setAttribute('aria-expanded', 'false');
+    if (sel.getAttribute('aria-label')) btn.setAttribute('aria-label', sel.getAttribute('aria-label'));
+    btn.innerHTML = `<span class="dd-val"></span><svg class="dd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    btn.onclick = e => { e.preventDefault(); e.stopPropagation(); open(sel, btn, e.detail === 0); };
+    btn.onkeydown = e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); if (!active || active.sel !== sel) open(sel, btn, true); }
+    };
+    // the real <select> becomes a hidden value holder: no focus, no taps, no native picker
+    sel.classList.add('dd-native');
+    sel.tabIndex = -1;
+    sel.setAttribute('aria-hidden', 'true');
+    sel.inert = true;
+    sel._ddBtn = btn;
+    sel.addEventListener('change', () => sync(sel));
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+    wrap.appendChild(btn);
+    // a tap on the field's label opens our menu, not the browser's
+    const lbl = wrap.closest('label');
+    if (lbl && !lbl._ddLbl) {
+      lbl._ddLbl = true;
+      lbl.addEventListener('click', e => {
+        if (e.target.tagName === 'SELECT') { e.preventDefault(); return; }   // the label's own forwarded click
+        if (e.target.closest('.dd-btn, input, textarea, button, a')) return;
+        const s = lbl.querySelector('select.dd-native');
+        if (!s) return;
+        e.preventDefault();
+        open(s, s._ddBtn, false);
+      });
+    }
+    sync(sel);
+  }
   function enhance(root) {
-    if (!root) return;
-    root.querySelectorAll('select').forEach(sel => {
-      if (sel.dataset.ddDone) return;
-      sel.dataset.ddDone = '1';
-      sel.classList.add('dd-native');
-      const wrap = document.createElement('div');
-      wrap.className = 'dd';
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'dd-btn';
-      btn.setAttribute('aria-haspopup', 'listbox');
-      btn.setAttribute('aria-expanded', 'false');
-      btn.innerHTML = `<span class="dd-val"></span><span class="dd-chev" aria-hidden="true">▾</span>`;
-      btn.querySelector('.dd-val').textContent = labelOf(sel);
-      btn.onclick = e => { e.preventDefault(); e.stopPropagation(); open(sel, btn); };
-      sel.parentNode.insertBefore(wrap, sel);
-      wrap.appendChild(sel);
-      wrap.appendChild(btn);
-    });
+    if (!root || !root.querySelectorAll) return;
+    if (root.tagName === 'SELECT') upgrade(root);
+    root.querySelectorAll('select').forEach(upgrade);
   }
 
-  return { enhance, close };
-})();
+  // every select, wherever and whenever it is added, gets the built-in menu
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    const watch = () => {
+      enhance(document.body);
+      new MutationObserver(muts => {
+        for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) enhance(n);
+        // a menu whose select left the page closes with it
+        if (active && !document.contains(active.sel)) close();
+      }).observe(document.body, { childList: true, subtree: true });
+    };
+    if (document.body) watch(); else document.addEventListener('DOMContentLoaded', watch);
+  }
 
+  return { enhance, close, sync, get isOpen() { return !!active; } };
+})();
