@@ -3063,14 +3063,79 @@ body.touch .mod-make small, body.portrait .mod-make small { display: none; }
 
 body.portrait .mods-head .toggle.big { min-width: 0; padding: 10px 12px; font-size: 12px; }
 
-/* Shop tabs: all five (Mods included) fit on one line without scrolling on phones held sideways and narrow windows */
+/* Shop tabs on phones held sideways and narrow windows: one clean row, centred in the space between
+   the title and the pills, all five tabs (Mods included) visible. JS steps it down a size at a time
+   (fit-1 smaller text, fit-2 count pill hidden, fit-3 icons hidden) only if it would still overflow. */
 @media (max-width: 1100px) {
   body:not(.portrait) #codex .bar { gap: 8px; }
-  body:not(.portrait) #codex .bar h2 { font-size: 20px; }
-  body:not(.portrait) #codex .shop-tabs { flex: 1 1 0; min-width: 0; margin: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: visible; gap: 2px; }
-  body:not(.portrait) #codex .shop-tabs button { flex-direction: column; justify-content: center; gap: 3px; padding: 5px 3px; min-width: 0; }
-  body:not(.portrait) #codex .shop-tabs button .ic { width: 15px; height: 15px; margin: 0; }
-  body:not(.portrait) #codex .shop-tabs button b { font-size: 9px; letter-spacing: 0.03em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body:not(.portrait) #codex .bar h2 { font-size: 20px; margin-right: 0; }
+  body:not(.portrait) #codex .shop-tabs { flex: 0 1 auto; min-width: 0; margin: 0 auto; flex-wrap: nowrap; justify-content: center; overflow: hidden; }
+  body:not(.portrait) #codex .shop-tabs button { flex: none; gap: 5px; padding: 7px 9px; font-size: 11px; }
+  body:not(.portrait) #codex .shop-tabs button b { font-size: 11px; letter-spacing: 0.03em; }
+  body:not(.portrait) #codex .shop-tabs button .ic { width: 13px; height: 13px; margin: 0; }
   body:not(.portrait) #codex .bar .pill { flex: none; }
+  body:not(.portrait) #codex .bar.fit-1 .shop-tabs button { padding: 7px 7px; gap: 4px; }
+  body:not(.portrait) #codex .bar.fit-1 .shop-tabs button b { font-size: 10px; letter-spacing: 0.02em; }
+  body:not(.portrait) #codex .bar.fit-2 #codexCountPill { display: none; }
+  body:not(.portrait) #codex .bar.fit-3 .shop-tabs button .ic { display: none; }
 }
-@media (max-width: 760px) { body:not(.portrait) #codexCountPill { display: none; } }
+
+/* Play button: MODDED is a small tag beside PLAY, and the stage line never spills out of the button */
+.play-mod { display: none; margin-left: 10px; padding: 3px 7px 2px; border-radius: 4px; vertical-align: 4px; font-style: normal; font-weight: 900; font-size: 10px; letter-spacing: 0.12em; line-height: 1; background: rgba(12, 14, 22, 0.82); color: var(--acc); }
+body.modded .play-mod { display: inline-block; }
+#btnPlay { min-width: 0; }
+#btnPlay > .bt { flex: 1; }
+#btnPlay > .bt small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ------------------------------------------------- built-in colour picker (ColourPick) */
+.cp { display: inline-flex; position: relative; }
+.cp-btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px 0 5px; border: 0; border-radius: 6px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03)); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.12); color: var(--text); font-family: var(--font); font-weight: 800; font-size: 12px; letter-spacing: 0.05em; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: box-shadow 0.12s, background 0.12s; }
+.cp-btn:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 55%, transparent); }
+.cp-btn:focus-visible, .cp-btn.open { outline: 0; box-shadow: inset 0 0 0 2px var(--acc); }
+.cp-sw { width: 28px; height: 28px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.22), 0 1px 3px rgba(0, 0, 0, 0.4); }
+.cp-hex { font-variant-numeric: tabular-nums; }
+.mm-cols .cp-btn { height: 34px; }
+.mm-cols .cp-sw { width: 24px; height: 24px; }
+.cp-pop { position: fixed; z-index: 400; width: 252px; border-radius: 10px; background: #141824; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), inset 0 0 0 1.5px rgba(255, 255, 255, 0.14), inset 0 2px 0 var(--acc); animation: ddIn 0.12s ease-out; }
+.cp-pop.closing { display: none; }
+.cp-overlay .cp-box { width: min(360px, 100%); max-height: 100%; overflow-y: auto; border-radius: 16px; background: linear-gradient(180deg, #1a2030, #121621 60%); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75), inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 35%, rgba(255, 255, 255, 0.1)); animation: ddPop 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.15); touch-action: none; }
+.cp-overlay.closing .cp-box { transform: scale(0.96); transition: transform 0.14s ease-in; }
+.cp-body { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.cp-overlay .cp-body { padding: 4px 18px 18px; gap: 14px; }
+.cp-sv { position: relative; height: 150px; border-radius: 8px; cursor: crosshair; touch-action: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); outline: 0; }
+.cp-overlay .cp-sv { height: 170px; }
+.cp-sv:focus-visible { box-shadow: 0 0 0 2px var(--acc); }
+.cp-dot { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 2px 8px rgba(0, 0, 0, 0.6); pointer-events: none; }
+.cp-hue { position: relative; height: 16px; border-radius: 8px; cursor: pointer; touch-action: none; background: linear-gradient(to right, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00); outline: 0; }
+.cp-overlay .cp-hue { height: 22px; border-radius: 11px; }
+.cp-hue:focus-visible { box-shadow: 0 0 0 2px var(--acc); }
+.cp-knob { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 2px 8px rgba(0, 0, 0, 0.6); pointer-events: none; }
+.cp-overlay .cp-knob { width: 28px; height: 28px; margin: -14px 0 0 -14px; }
+.cp-sws { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; }
+.cp-overlay .cp-sws { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
+.cp-s { aspect-ratio: 1; border: 0; border-radius: 4px; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); transition: transform 0.1s; }
+.cp-overlay .cp-s { border-radius: 8px; }
+.cp-s:hover { transform: scale(1.12); }
+.cp-s.on { box-shadow: 0 0 0 2px #141824, 0 0 0 4px var(--acc); }
+.cp-foot { display: flex; align-items: center; gap: 10px; }
+.cp-prev { display: flex; flex: none; border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.cp-prev i { display: block; width: 22px; height: 32px; }
+.cp-in { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 10px; border-radius: 7px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); color: var(--muted); font-weight: 800; }
+.cp-in:focus-within { box-shadow: inset 0 0 0 1.5px var(--acc); }
+.cp-in.bad { box-shadow: inset 0 0 0 1.5px var(--red, #ff5a6b); }
+.cp-in input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; box-shadow: none; outline: 0; color: var(--text); font-family: var(--font); font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; }
+.cp-ok { flex: none; }
+@media (orientation: landscape) and (max-height: 600px) {
+  .cp-overlay .cp-box { width: min(580px, 100%); }
+  .cp-overlay .cp-body { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto 1fr; column-gap: 16px; row-gap: 12px; }
+  .cp-overlay .cp-sv { grid-column: 1; grid-row: 1 / span 2; height: auto; min-height: 150px; }
+  .cp-overlay .cp-hue { grid-column: 1; grid-row: 3; align-self: start; }
+  .cp-overlay .cp-sws { grid-column: 2; grid-row: 1 / span 2; }
+  .cp-overlay .cp-foot { grid-column: 2; grid-row: 3; align-self: end; }
+}
+
+/* element perks in the mod editor: the gimmick's home element sits beside its name */
+.me-perks { margin-top: 4px; }
+.me-perks .me-trait b { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.me-perks .me-trait b em { font-style: normal; font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; color: var(--muted); opacity: 0.8; }
+.me-perks .me-trait.on b em { color: var(--acc); opacity: 1; }

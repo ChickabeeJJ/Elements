@@ -80,9 +80,9 @@ const UI = (() => {
     $('playSub').textContent = all ? 'ALL STAGES CLEAR' : `STAGE ${stageLabel(r, s)} · ${REALMS[r].name.toUpperCase()}`;
     $('endlessSub').textContent = 'BEST ' + Save.data.endlessBest;
     const tier = Meta.tierOf(Save.data.arena.trophies);
-    $('arenaSub').textContent = Mods.active() ? 'CLOSED · MODS ON' : tier.label;
-    document.body.classList.toggle('modded', Mods.active());
-    if (Mods.active()) $('playSub').textContent += ' · MODDED';
+    $('arenaSub').textContent = Mods.active() ? 'CLOSED' : tier.label;
+    $('btnArena').title = Mods.active() ? 'The Arena is closed while mods are on' : '';
+    document.body.classList.toggle('modded', Mods.active());   // shows the MODDED tag beside PLAY
     refreshRail();
     $('homeStars').textContent = Save.totalStars() + '/' + TOTAL_STAGES * 3;
     const cheapest = Math.min(...UPGRADES.map(u => Save.upgradeCost(u.id) ?? Infinity));
@@ -769,6 +769,17 @@ const UI = (() => {
     $('codexCountPill').classList.toggle('ghost', !els);   // keeps its space, so the bar doesn't shift
     if (mods) renderMods(); else if (!els) renderShop();
     fitScreen();
+    fitShopTabs();
+  }
+  // step the shop bar down one size at a time until all five tabs show without scrolling
+  let fitTabsBound = false;
+  function fitShopTabs() {
+    const bar = $('codex').querySelector('.bar'), tabs = $('shopTabs');
+    if (!bar || $('codex').classList.contains('hidden')) return;
+    bar.classList.remove('fit-1', 'fit-2', 'fit-3');
+    if (document.body.classList.contains('portrait')) return;
+    for (let n = 1; n <= 3 && tabs.scrollWidth > tabs.clientWidth + 1; n++) bar.classList.add('fit-' + n);
+    if (!fitTabsBound) { fitTabsBound = true; window.addEventListener('resize', () => requestAnimationFrame(fitShopTabs)); }
   }
   const tokIc = () => ic('snow', 'tok');
   function shopStatus(kind, def) {
@@ -1063,7 +1074,7 @@ const UI = (() => {
   function openModEditor(src) {
     const kind = src.kind;
     const m = Object.assign(kind === 'element'
-      ? { name: '', desc: '', color: '#7fd6ff', deep: '#2f4fa8', icon: 'arcane', moves: [{ from: 'fireball' }, { from: 'flame_dash' }, { from: 'frost_nova' }] }
+      ? { name: '', desc: '', color: '#7fd6ff', deep: '#2f4fa8', icon: 'arcane', perks: [], moves: [{ from: 'fireball' }, { from: 'flame_dash' }, { from: 'frost_nova' }] }
       : kind === 'enemy' ? { name: '', desc: '', type: 'grunt', el: 'fire', hat: null, hp: 100, dmg: 100, scale: 100, move: 100, rate: 35, traits: [] }
       : { name: '', desc: '', heroHp: 100, foeHp: 100, allDmg: 100, lowGrav: false }, src);
     if (kind === 'element') { const def = ['fireball', 'flame_dash', 'frost_nova']; m.moves = [0, 1, 2].map(i => Object.assign({ from: def[i], dmg: 100, cd: 100, size: 100, speed: 100, knock: 100, name: '' }, (src.moves || [])[i] || {})); }
@@ -1086,7 +1097,9 @@ const UI = (() => {
         <div class="me-row two"><label class="me-field"><span>BASED ON</span><select data-mf="from">${opts(i === 0 ? Mods.mains() : Mods.powers(), mv.from)}</select></label>
           <label class="me-field"><span>RENAME (OPTIONAL)</span><input type="text" data-mf="name" maxlength="18" value="${esc(mv.name || '')}" placeholder="${esc((Mods.findMove(mv.from) || { m: { name: '' } }).m.name)}"></label></div>
         <div class="me-sliders">${MOD_SLIDERS.move.map(([k, l]) => slider(k, l, mv[k], R[k], 'data-ms')).join('')}</div>
-      </fieldset>`).join('')}`;
+      </fieldset>`).join('')}
+      <div class="me-field"><span>TRAITS · BORROW A GIMMICK · PICK UP TO ${Mods.MAX_PERKS} · <i id="mePn">${(m.perks || []).length}/${Mods.MAX_PERKS}</i></span>
+        <div class="me-traits me-perks">${Object.entries(Mods.PERKS).map(([id, t]) => `<button type="button" class="me-trait${(m.perks || []).includes(id) ? ' on' : ''}" data-perk="${id}"><b>${t.name}<em>${t.from.toUpperCase()}</em></b><small>${t.desc}${t.kind === 'shot' ? ' Shots only.' : ''}</small></button>`).join('')}</div></div>`;
     else if (kind === 'enemy') form = `
       <div class="me-row two">
         <label class="me-field"><span>ELEMENT</span><select data-f="el"><option value="none"${m.el === 'none' ? ' selected' : ''}>Brawler (no element)</option>${els.map(e => `<option value="${e.id}"${e.id === m.el ? ' selected' : ''}>${esc(e.name)}${e.mod ? ' (mod)' : ''}</option>`).join('')}</select></label>
@@ -1138,6 +1151,13 @@ const UI = (() => {
         else if (L.length >= Mods.MAX_TRAITS) { Sfx.denied(); toast(`UP TO ${Mods.MAX_TRAITS} TRAITS`); return; }
         else L.push(t);
         b.classList.toggle('on', L.includes(t)); sh.querySelector('#meTn').textContent = `${L.length}/${Mods.MAX_TRAITS}`; Sfx.click(); check();
+      });
+      sh.querySelectorAll('[data-perk]').forEach(b => b.onclick = () => {
+        const t = b.dataset.perk, L = m.perks = m.perks || [];
+        if (L.includes(t)) L.splice(L.indexOf(t), 1);
+        else if (L.length >= Mods.MAX_PERKS) { Sfx.denied(); toast(`UP TO ${Mods.MAX_PERKS} TRAITS`); return; }
+        else L.push(t);
+        b.classList.toggle('on', L.includes(t)); sh.querySelector('#mePn').textContent = `${L.length}/${Mods.MAX_PERKS}`; Sfx.click(); check();
       });
       sh.querySelectorAll('.me-move').forEach(fs => {
         const mv = m.moves[+fs.dataset.mi];

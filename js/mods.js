@@ -111,6 +111,28 @@ const Mods = (() => {
     boss: { name: 'Boss', desc: 'Four times the health and a boss health bar.' },
   };
   const MAX_TRAITS = 3;
+  // element perks: gimmicks borrowed from the roster that a custom element can give all its moves (up to MAX_PERKS)
+  // shot: only changes moves that fire projectiles; hit: rides along on every hit the element lands
+  const PERKS = {
+    homing:   { name: 'Homing', from: 'Void', kind: 'shot', desc: 'Shots curve toward the nearest foe.' },
+    pierce:   { name: 'Piercing', from: 'Echo', kind: 'shot', desc: 'Shots pass through foes instead of stopping.' },
+    ricochet: { name: 'Ricochet', from: 'Crystal', kind: 'shot', desc: 'Shots bounce off the ground two more times.' },
+    chain:    { name: 'Chain zap', from: 'Storm', kind: 'shot', desc: 'Hits arc on to two more foes for half damage.' },
+    splinter: { name: 'Splinter', from: 'Slime', kind: 'shot', desc: 'Shots burst into three small pieces when they land.' },
+    blast:    { name: 'Blast', from: 'Ember', kind: 'shot', desc: 'Shots explode on impact.' },
+    twin:     { name: 'Twin shot', from: 'Joker', kind: 'shot', desc: 'The main attack fires one more shot, each a bit weaker.' },
+    growing:  { name: 'Growing', from: 'Echo', kind: 'shot', desc: 'Shots swell bigger the further they fly.' },
+    burn:     { name: 'Burn', from: 'Ember', kind: 'hit', desc: 'Every hit sets foes on fire for a moment.' },
+    poison:   { name: 'Poison', from: 'Venom', kind: 'hit', desc: 'Every hit poisons foes.' },
+    chill:    { name: 'Chill', from: 'Rime', kind: 'hit', desc: 'Every hit slows foes down.' },
+    leech:    { name: 'Lifesteal', from: 'Crimson', kind: 'hit', desc: 'Heal by 15% of the damage you deal.' },
+    shock:    { name: 'Stun', from: 'Gravity', kind: 'hit', desc: 'Every hit stuns foes very briefly.' },
+    fear:     { name: 'Fear', from: 'Shadow', kind: 'hit', desc: 'Foes you hit run away from you.' },
+    heavy:    { name: 'Heavy hitter', from: 'Stone', kind: 'hit', desc: '30% more knockback on every move.' },
+    slayer:   { name: 'Giant slayer', from: 'Workshop', kind: 'hit', desc: '50% more damage to bosses and brutes.' },
+    lucky:    { name: 'Lucky crits', from: 'Joker', kind: 'hit', desc: '15% chance for any hit to deal double damage.' },
+  };
+  const MAX_PERKS = 3;
   const TYPES = ['grunt', 'caster', 'brute'];
   const NO_TEMPLATE = new Set(['rhythm']);   // Tempo's Encore pauses the match for a mini game: not a building block
 
@@ -132,7 +154,10 @@ const Mods = (() => {
   function mains() { templates(); return MAINS; }
   function powers() { templates(); return POWERS; }
   const WORKSHOP = { id: 'workshop', name: 'Workshop' };
+  // powers that were replaced keep working in saved and shared mods
+  const RENAMED = { sugar_rush: 'gumball_machine', brush_stroke: 'ink_serpent' };
   function findMove(id) {
+    if (RENAMED[id]) id = RENAMED[id];
     for (const e of ELEMENTS) if (!e.mod) for (const m of e.moves) if (m.id === id) return { e, m };
     const w = MOD_MOVES.find(m => m.id === id);
     return w ? { e: WORKSHOP, m: w } : null;
@@ -165,10 +190,14 @@ const Mods = (() => {
     if (raw.kind === 'element') {
       if (!HEX.test(raw.color) || !HEX.test(raw.deep)) return { ok: false, reason: 'Pick both colours.' };
       if (!ICON_PATHS[raw.icon] || raw.icon === 'none') return { ok: false, reason: 'Pick an emblem.' };
-      Object.assign(m, { color: raw.color.toLowerCase(), deep: raw.deep.toLowerCase(), icon: raw.icon, moves: [] });
+      const pk = Array.isArray(raw.perks) ? [...new Set(raw.perks)] : [];
+      if (pk.some(t => !PERKS[t])) return { ok: false, reason: 'Unknown trait.' };
+      if (pk.length > MAX_PERKS) return { ok: false, reason: `Up to ${MAX_PERKS} traits.` };
+      Object.assign(m, { color: raw.color.toLowerCase(), deep: raw.deep.toLowerCase(), icon: raw.icon, perks: pk, moves: [] });
       const ms = Array.isArray(raw.moves) ? raw.moves : [];
       for (let i = 0; i < 3; i++) {
-        const r = ms[i] || {}, pool = i === 0 ? mains() : powers();
+        const r = Object.assign({}, ms[i] || {}), pool = i === 0 ? mains() : powers();
+        if (RENAMED[r.from]) r.from = RENAMED[r.from];
         if (!pool.some(t => t.id === r.from)) return { ok: false, reason: `Pick a ${i === 0 ? 'main attack' : 'power ' + i}.` };
         const mn = r.name ? ModGuard.check(r.name, { max: 18, label: 'Move name' }) : { ok: true, text: '' };
         if (!mn.ok) return mn;
@@ -334,6 +363,39 @@ const Mods = (() => {
     scale(mv, ['knock'], spec.knock / 100);
     return mv;
   }
+  // give one built move the element's perks (see PERKS)
+  function addPerks(mv, perks) {
+    if (!perks || !perks.length) return;
+    // a Gumball Machine's gumballs are shots too
+    if (mv.shot && typeof mv.shot === 'object') { mv.shot.kind = 'projectile'; addPerks(mv.shot, perks); delete mv.shot.kind; }
+    const shot = mv.kind === 'projectile' || mv.kind === 'rain';
+    const d = mv.dmg || 6;
+    for (const p of perks) {
+      switch (p) {
+        case 'homing': if (shot) mv.homing = Math.max(mv.homing || 0, 3.5); break;
+        case 'pierce': if (shot) mv.pierce = true; break;
+        case 'ricochet': if (shot) mv.bounce = (mv.bounce || 0) + 2; break;
+        case 'chain': if (shot) mv.chain = mv.chain ? { ...mv.chain, n: mv.chain.n + 1 } : { n: 2, r: 260, mul: 0.5 }; break;
+        case 'splinter': if (shot) mv.split = mv.split ? { ...mv.split, n: mv.split.n + 1 }
+          : { n: 3, speed: 520, radius: Math.max(6, (mv.radius || 10) * 0.55), dmg: Math.max(1, Math.round(d * 0.35)), knock: 200, lift: 0.4, grav: 1200, life: 0.8, style: mv.style }; break;
+        case 'blast': if (shot && !mv.explode) mv.explode = { r: 64, dmg: Math.max(2, Math.round(d * 0.45)), knock: 280 }; break;
+        case 'twin': if (mv.kind === 'projectile' && mv.slot === 'main' && !mv.radial) {
+          const n = mv.count || 1; mv.count = n + 1; mv.spread = mv.spread || 0.12; mv.dmg = Math.max(1, d * (n + 0.6) / (n + 1)); } break;
+        case 'growing': if (shot) mv.grow = Math.max(mv.grow || 0, 40); break;
+        case 'burn': mv.burn = mv.burn || { dps: 5, dur: 2.2 }; break;
+        case 'poison': mv.poison = mv.poison || { dps: 5, dur: 3 }; break;
+        case 'chill': mv.chill = Math.max(mv.chill || 0, 1.2); break;
+        case 'leech': mv.leech = Math.max(mv.leech || 0, 0.15); break;
+        case 'shock': mv.shock = Math.max(mv.shock || 0, 0.35); break;
+        case 'fear': mv.fear = Math.max(mv.fear || 0, 1); break;
+        case 'heavy': if (mv.knock) mv.knock *= 1.3; break;
+        case 'slayer': mv.bossMul = 1.5; break;
+        case 'lucky': mv.critP = 0.15; break;
+      }
+    }
+    // pieces and blasts spun off a shot keep its on-hit perks
+    if (mv.split && typeof mv.split === 'object') for (const k of ['burn', 'poison', 'chill', 'leech', 'shock', 'fear', 'bossMul', 'critP']) if (mv[k] != null && mv.split[k] == null) mv.split[k] = mv[k];
+  }
   let applied = [];
   function apply() {
     // take out whatever was registered last time
@@ -348,6 +410,7 @@ const Mods = (() => {
       const id = 'mod_' + m.id;
       const moves = m.moves.map((s, i) => buildMove(s, ['main', 'p1', 'p2'][i], id, i));
       if (moves.some(x => !x)) continue;
+      for (const mv of moves) addPerks(mv, m.perks);
       const e = { id, name: m.name, color: m.color, deep: m.deep, price: 0, mod: true, modIcon: m.icon, blurb: m.desc || 'A modded element.', moves };
       ELEMENTS.push(e); ELEMENT_BY_ID[id] = e; AURA[id] = m.color; ICON_PATHS[id] = ICON_PATHS[m.icon];
       applied.push(id);
@@ -455,7 +518,7 @@ const Mods = (() => {
   /* -------- featured mods: made for the game, shown on the Community tab */
   const FEATURED = [
     { kind: 'element', name: 'Bubblegum Blaster', desc: 'Huge, slow gumballs and a sticky pool that leaves foes reeling.', color: '#ff8fd0', deep: '#7a2f8f', icon: 'candy',
-      moves: [{ from: 'gumball', name: 'Mega Gum', dmg: 130, cd: 140, size: 150, speed: 85, knock: 140 }, { from: 'sugar_rush', dmg: 100, cd: 100, size: 100, speed: 100, knock: 100 }, { from: 'ink_pool', name: 'Gum Puddle', dmg: 80, cd: 100, size: 120, speed: 100, knock: 100 }] },
+      moves: [{ from: 'gumball', name: 'Mega Gum', dmg: 130, cd: 140, size: 150, speed: 85, knock: 140 }, { from: 'gumball_machine', dmg: 100, cd: 100, size: 100, speed: 100, knock: 100 }, { from: 'ink_pool', name: 'Gum Puddle', dmg: 80, cd: 100, size: 120, speed: 100, knock: 100 }] },
     { kind: 'element', name: 'Storm Knight', desc: 'A sword arm, a lightning blink and the whole sky on call.', color: '#e6f0ff', deep: '#3b5bd6', icon: 'lightning',
       moves: [{ from: 'blade_arc', name: 'Volt Edge', dmg: 100, cd: 100, size: 110, speed: 100, knock: 120 }, { from: 'blink', dmg: 100, cd: 90, size: 100, speed: 100, knock: 100 }, { from: 'thunderstorm', dmg: 110, cd: 120, size: 100, speed: 100, knock: 100 }] },
     { kind: 'enemy', name: 'Tiny Terrors', desc: 'Small, fast Ember imps that split in two when beaten.', type: 'grunt', el: 'fire', hp: 60, dmg: 80, scale: 80, move: 145, rate: 55, traits: ['splitter'] },
@@ -478,5 +541,5 @@ const Mods = (() => {
     { kind: 'rules', name: 'Glass Cannons', desc: 'Everyone has half the health. Every hit counts.', heroHp: 50, foeHp: 50, allDmg: 100, lowGrav: false },
   ];
 
-  return { ModGuard, RANGE, LIMITS, UNLOCK_COST, TRAITS, MAX_TRAITS, MAPL, unlocked, unlock, maps, blankMap, mapStage, foeSpec, TYPES, mains, powers, findMove, list, enabled, active, isOn, setOn, toggle, save, remove, clean, apply, toCode, fromCode, install, rules, swapFoe, FEATURED };
+  return { ModGuard, RANGE, LIMITS, UNLOCK_COST, TRAITS, MAX_TRAITS, PERKS, MAX_PERKS, MAPL, unlocked, unlock, maps, blankMap, mapStage, foeSpec, TYPES, mains, powers, findMove, list, enabled, active, isOn, setOn, toggle, save, remove, clean, apply, toCode, fromCode, install, rules, swapFoe, FEATURED };
 })();

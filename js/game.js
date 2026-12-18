@@ -26,7 +26,7 @@ const Game = (() => {
   let eruptions = [], walls = [], mines = [], resonances = [], dragons = [];
   let vineSwing = null, enemyVines = [];
   let lavas = [], coils = [], links = [], pianos = [], blasts = [];   // newer element powers
-  let pads = [], grasps = [], slots = [], geysers = [];
+  let pads = [], grasps = [], slots = [], geysers = [], turrets = [];
   let clips = [], errors = [], glitchFx = 0;   // Glitch: cut & paste selections, error windows, screen tearing
   let rhythmFreeze = false;   // Tempo's Encore: the world holds still while the song plays
   let dummyTimer = 0;
@@ -157,7 +157,7 @@ const Game = (() => {
   function clearField() {
     fx.clear();
     enemies = []; projectiles = []; zones = []; waves = []; strikes = []; spawns = []; pickups = [];
-    eruptions = []; walls = []; mines = []; resonances = []; dragons = []; lavas = []; coils = []; links = []; pianos = []; blasts = []; rhythmFreeze = false; pads = []; grasps = []; slots = []; geysers = []; clips = []; errors = []; glitchFx = 0;
+    eruptions = []; walls = []; mines = []; resonances = []; dragons = []; lavas = []; coils = []; links = []; pianos = []; blasts = []; rhythmFreeze = false; pads = []; grasps = []; slots = []; geysers = []; turrets = []; clips = []; errors = []; glitchFx = 0;
     timeScale = 1; slowmo = 0; hitstop = 0; shake = 0; hurtFlash = 0; healFlash = 0; acc = 0;
     combo.n = 0; combo.t = 0; combo.best = 0;
     input.attack = false; input.queued = {}; vineSwing = null; enemyVines = []; booms = [];
@@ -351,7 +351,7 @@ const Game = (() => {
     return [body, shade];
   }
 
-  const AI_KINDS = new Set(['nova', 'updraft', 'dash', 'wave', 'slam', 'strike', 'zone', 'blink', 'shield', 'heal', 'beam', 'projectile', 'pillars', 'orbit', 'pull', 'crush', 'resonance', 'fatal', 'rhythm']);
+  const AI_KINDS = new Set(['nova', 'updraft', 'dash', 'wave', 'slam', 'strike', 'zone', 'blink', 'shield', 'heal', 'beam', 'projectile', 'pillars', 'orbit', 'pull', 'crush', 'resonance', 'fatal', 'rhythm', 'candymachine']);
   function enemyKit(el, type, realmId) {
     const E = ELEMENT_BY_ID[el];
     if (!E) return { melee: type === 'caster' ? null : ENEMY_PUNCH, ranged: type === 'grunt' ? null : ENEMY_ROCK, powers: [] };
@@ -563,7 +563,11 @@ const Game = (() => {
     return true;
   }
 
-  function updateAction(f, dt) {
+  // custom (modded) elements wash their colour over everything their moves make: shots, zones and particles
+  const modTint = el => { const E = ELEMENT_BY_ID[el]; return E && E.mod ? E.color : null; };
+  function withTint(el, fn) { const was = fx.tint; fx.tint = modTint(el); try { return fn(); } finally { fx.tint = was; } }
+  function updateAction(f, dt) { return f.action ? withTint(f.action.el, () => updateActionRaw(f, dt)) : updateActionRaw(f, dt); }
+  function updateActionRaw(f, dt) {
     const act = f.action;
     if (!act) return;
     if (f.mode !== 'active') { f.action = null; f.slam = false; return; }
@@ -603,7 +607,8 @@ const Game = (() => {
     if (act.t >= mv.windup + mv.active + mv.recover) f.action = null;
   }
 
-  function fireMove(f, act) {
+  function fireMove(f, act) { return withTint(act.el, () => fireMoveRaw(f, act)); }
+  function fireMoveRaw(f, act) {
     const mv = act.move, el = act.el;
     const o = aimFrom(f);
     const ax = Math.cos(f.aim), ay = Math.sin(f.aim);
@@ -916,6 +921,18 @@ const Game = (() => {
         const isl = platformBelow(act.tx, act.ty - 40, 900);
         pianos.push({ owner: f, mv, el, x: act.tx, y: view.y0 - 160, vy: 300, ground: isl ? isl.top : null, t: 0, landed: false, rot: rand(-0.08, 0.08) });
         Sfx.whoosh();
+        break;
+      }
+      case 'candymachine': {
+        // Candy's Gumball Machine: a little machine that lobs gumballs at the nearest foe (one per fighter)
+        const isl = f.root.plat || platformBelow(f.root.x, f.root.y - 5, 600) || nearestIsland(f.root.x);
+        if (!isl) break;
+        turrets = turrets.filter(tu => tu.owner !== f);
+        const x = clamp(f.root.x + f.facing * 90, isl.left + 26, isl.right - 26);
+        const sm = Object.assign({ id: mv.id + '_shot', kind: 'projectile', type: 'ranged', slot: mv.slot }, mv.shot);
+        turrets.push({ owner: f, team: f.team, mv, sm, el, isl, ox: x - isl.x, x, y: isl.top, t: 0, dur: mv.dur, next: 0.4, kick: 0, aim: f.facing > 0 ? -0.6 : Math.PI + 0.6 });
+        fx.burst(x, isl.top - 24, (ELEMENT_BY_ID[el] || NEUTRAL).color, 14, 260, { kind: 'drop', add: false });
+        Sfx.jump();
         break;
       }
       case 'pad': {
@@ -1365,6 +1382,9 @@ const Game = (() => {
     dmg *= mul;
     if (o.head && !o.quiet) dmg *= t.kind === 'boss' || t.kind === 'brute' ? 1.15 : 1.35;
     const mv = o.mv || {};
+    // modded element perks: Giant slayer and Lucky crits (see PERKS in js/mods.js)
+    if (mv.bossMul && (t.kind === 'boss' || t.kind === 'brute' || t.traitBoss)) dmg *= mv.bossMul;
+    if (mv.critP && !o.crit && !o.quiet && Math.random() < mv.critP) { dmg *= 2; tag = 'CRIT'; }
     if (mv.shatter && t.status.freeze > 0) { dmg *= mv.shatter; t.status.freeze = 0; tag = 'SHATTER'; fx.chunks(o.px, o.py, '#d8f6ff', 18, 460, 9); Sfx.freeze(); }
     for (const cb of COMBOS) {
       if (!cb.when(t.status, o.el, t)) continue;
@@ -1815,7 +1835,7 @@ const Game = (() => {
       if (p.dead) continue;
       p.vy += (mv.grav || 0) * dt;
       p.x += p.vx * dt; p.y += p.vy * dt;
-      p.trail.push(p.x, p.y); if (p.trail.length > 20) p.trail.splice(0, 2);
+      p.trail.push(p.x, p.y); if (p.trail.length > (p.mv.style === 'serpent' ? 40 : 20)) p.trail.splice(0, 2);
       emitTrail(p);
       // Check the complete movement segment before a fighter collision can consume the projectile.
       // Bubble Beam can collect a nearby orb even on the same frame its bubble hits an enemy.
@@ -1891,7 +1911,8 @@ const Game = (() => {
     projectiles = projectiles.filter(p => !p.dead);
   }
 
-  function detonate(p, x, y) {
+  function detonate(p, x, y) { return withTint(p.el, () => detonateRaw(p, x, y)); }
+  function detonateRaw(p, x, y) {
     const mv = p.mv;
     if (mv.split) {
       const S = mv.split, base = Math.atan2(p.vy, p.vx) + Math.PI;
@@ -1911,6 +1932,7 @@ const Game = (() => {
     if (mv.style === 'shard' || mv.style === 'lance') fx.burst(x, y, '#c9f2ff', 10, 200);
     if (mv.style === 'bolt') fx.burst(x, y, '#fff27a', 10, 300, { kind: 'spark' });
     if (mv.style === 'ink') { fx.burst(x, y, '#1a1d4a', 14, 300, { kind: 'drop', add: false }); fx.burst(x, y, '#7b8bff', 6, 200, { kind: 'drop', add: false }); }
+    if (mv.style === 'serpent') { fx.burst(x, y, '#14163a', 16, 280, { kind: 'drop', add: false }); fx.burst(x, y, '#7b8bff', 8, 200, { kind: 'drop', add: false }); }
     if (mv.style === 'gumball') fx.burst(x, y, p.gum || '#ff9ecf', 8, 220, { kind: 'drop', add: false });
     if (MODFX.impact[mv.style]) MODFX.impact[mv.style](p, x, y, fx, ELEMENT_BY_ID[p.el] || NEUTRAL);
   }
@@ -1935,7 +1957,8 @@ const Game = (() => {
     }
   }
 
-  function emitTrail(p) {
+  function emitTrail(p) { return withTint(p.el, () => emitTrailRaw(p)); }
+  function emitTrailRaw(p) {
     const r = Math.random();
     if (MODFX.emit[p.mv.style]) { MODFX.emit[p.mv.style](p, fx, r, ELEMENT_BY_ID[p.el] || NEUTRAL); return; }
     switch (p.mv.style) {
@@ -1950,6 +1973,7 @@ const Game = (() => {
       case 'star': if (r < 0.6) fx.add({ kind: 'star', x: p.x, y: p.y, vx: rand(-30, 30), vy: rand(-30, 30), color: pick(['#ff8ad8', '#ffd6f2']), size: rand(4, 7), vr: rand(-6, 6), life: 0.4, add: true }); break;
       case 'saw': if (r < 0.4) fx.add({ kind: 'spark', x: p.x, y: p.y + 14, vx: rand(-260, 260), vy: -rand(60, 260), color: '#ffe3a6', size: 3, life: 0.2 }); break;
       case 'seed': if (r < 0.2) fx.add({ kind: 'leaf', x: p.x, y: p.y, vx: rand(-40, 40), vy: rand(-40, 10), g: 200, vr: rand(-8, 8), color: '#9ae66e', size: 4, life: 0.7, add: false }); break;
+      case 'serpent': if (r < 0.4) fx.add({ kind: 'drop', x: p.x + rand(-6, 6), y: p.y + rand(-6, 6), vx: rand(-20, 20), vy: rand(0, 40), g: 900, color: pick(['#14163a', '#2b2f6e', '#7b8bff']), size: rand(2.5, 5), life: 0.5, add: false }); break;
       case 'ink': if (r < 0.55) fx.add({ kind: 'drop', x: p.x, y: p.y, vx: rand(-30, 30), vy: rand(-10, 30), g: 900, color: pick(['#14163a', '#2b2f6e']), size: rand(3, 6), life: 0.5, add: false }); break;
       case 'gumball': if (r < 0.15) fx.add({ kind: 'star', x: p.x, y: p.y, vx: rand(-20, 20), vy: rand(-20, 20), color: '#ffffff', size: 3, vr: 4, life: 0.25, add: true }); break;
       case 'boulder': case 'rock': if (r < 0.25) fx.add({ kind: 'smoke', x: p.x, y: p.y, vy: -10, color: '#b08a66', size: 7, life: 0.4, add: false }); break;
@@ -1996,6 +2020,7 @@ const Game = (() => {
 
   function updateZones(dt) {
     for (const z of zones) {
+      fx.tint = modTint(z.el);
       z.t += dt;
       if (z.isl) { z.x = z.isl.x + z.ox; z.y = z.isl.top; }
       z.tickT -= dt;
@@ -2043,6 +2068,7 @@ const Game = (() => {
       else { fx.ring(z.x, z.y, ZE.color, z.r * 1.4, 0.5, 14); fx.burst(z.x, z.y, ZE.color, 40, 600); realmFlash = Math.max(realmFlash, 0.2); Sfx.boom(1.3); }
       shake = Math.max(shake, 14);
     }
+    fx.tint = null;
     zones = zones.filter(z => z.t < z.dur);
   }
 
@@ -2127,6 +2153,29 @@ const Game = (() => {
       }
     }
     pads = pads.filter(pd => pd.t < pd.dur);
+    for (const tu of turrets) {
+      tu.t += dt; tu.kick = Math.max(0, tu.kick - dt * 6);
+      tu.x = tu.isl.x + tu.ox; tu.y = tu.isl.top;
+      if (!tu.owner.alive) { tu.t = Math.max(tu.t, tu.dur); continue; }
+      const mx = tu.x, my = tu.y - 50;
+      let best = null, bd = 1000;
+      for (const t of opponents(tu.owner)) {
+        if (!t.alive || t.decor || t.gone || blocked(t)) continue;
+        const c = t.center(), d = dist(mx, my, c.x, c.y);
+        if (d < bd) { bd = d; best = t; }
+      }
+      if (!best) continue;
+      const c = best.center(), sm = tu.sm, fl = bd / sm.speed;
+      const want = Math.atan2(c.y - my - 0.5 * (sm.grav || 0) * fl * fl, c.x - mx);
+      tu.aim += Math.atan2(Math.sin(want - tu.aim), Math.cos(want - tu.aim)) * Math.min(1, dt * 12);
+      if (tu.t >= tu.next && tu.t < tu.dur) {
+        tu.next = tu.t + tu.mv.rate; tu.kick = 1;
+        const x = mx + Math.cos(tu.aim) * 20, y = my + Math.sin(tu.aim) * 20;
+        projectiles.push({ owner: tu.owner, team: tu.team, mv: sm, el: tu.el, x, y, px: x, py: y, vx: Math.cos(tu.aim) * sm.speed, vy: Math.sin(tu.aim) * sm.speed, r: sm.radius, life: sm.life || 1.4, hitSet: new Set(), tickT: new Map(), rot: rand(0, 6), trail: [], age: 0, bounces: 0, suit: -1 });
+        if (Math.random() < 0.5) Sfx.click();
+      }
+    }
+    turrets = turrets.filter(tu => tu.t < tu.dur);
     for (const g of grasps) {
       g.t += dt;
       const t = g.target;
@@ -2520,6 +2569,41 @@ const Game = (() => {
   // Slime bounce pad: a jelly dome on a gooey puddle. Pops in with an overshoot,
   // wobbles like a spring when something bounces, bubbles inside, and chevrons
   // above hint at the launch. Blinks for its last second.
+  function drawTurret(c, tu) {
+    const E = ELEMENT_BY_ID[tu.el] || NEUTRAL;
+    const body = E.mod ? E.color : '#ff5fa2', trim = E.mod ? E.deep : '#2fc4b2';
+    const life = tu.dur - tu.t;
+    let a = Math.min(1, tu.t * 6, life * 3);
+    if (life < 1) a *= 0.65 + 0.35 * Math.cos(tu.t * 22);
+    const pop = Math.min(1, tu.t * 5), grow = 1 + 1.7 * Math.pow(pop - 1, 3) + 0.7 * Math.pow(pop - 1, 2);
+    const sq = 1 - tu.kick * 0.08;
+    const x = tu.x, y = tu.y;
+    c.save(); c.globalAlpha = a;
+    c.translate(x, y); c.scale(grow * (2 - sq), grow * sq);
+    c.fillStyle = 'rgba(0,0,0,0.28)'; c.beginPath(); c.ellipse(0, 1, 30, 6, 0, 0, TAU); c.fill();
+    // stand and body
+    c.fillStyle = mixHex(body, '#000000', 0.35); c.fillRect(-20, -8, 40, 8);
+    const g = c.createLinearGradient(-18, 0, 18, 0); g.addColorStop(0, mixHex(body, '#000000', 0.2)); g.addColorStop(0.4, body); g.addColorStop(1, mixHex(body, '#000000', 0.3));
+    c.fillStyle = g; c.beginPath(); c.moveTo(-16, -8); c.lineTo(-13, -34); c.lineTo(13, -34); c.lineTo(16, -8); c.closePath(); c.fill();
+    c.fillStyle = trim; c.fillRect(-15, -36, 30, 5);
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(-5, -24, 10, 7);
+    c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(0, -15, 2.6, 0, TAU); c.fill();
+    // the chute turns toward its target
+    c.save(); c.translate(0, -50); c.rotate(tu.aim);
+    c.fillStyle = trim; c.fillRect(8, -5, 14 - tu.kick * 4, 10);
+    c.restore();
+    // glass globe full of gumballs
+    c.fillStyle = 'rgba(220,240,255,0.25)'; c.beginPath(); c.arc(0, -50, 17, 0, TAU); c.fill();
+    const cols = ['#ff5fa2', '#ffd23f', '#43d9c4', '#9b7bff', '#ff8a3d', '#7be06a'];
+    for (let i = 0; i < 9; i++) {
+      const bx = Math.cos(i * 2.4) * (i % 3 ? 9 : 4), by = -44 - Math.sin(i * 1.7) * 5 - (i % 2) * 6 + (i % 3 === 0 ? 3 : 0) - tu.kick * 2 * Math.sin(i);
+      c.fillStyle = E.mod ? mixHex(cols[i % 6], body, 0.55) : cols[i % 6]; c.beginPath(); c.arc(bx, by, 4, 0, TAU); c.fill();
+    }
+    c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 2; c.beginPath(); c.arc(0, -50, 17, 0, TAU); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.9)'; c.beginPath(); c.arc(0, -50, 12, -2.6, -1.7); c.stroke();
+    c.fillStyle = trim; c.beginPath(); c.arc(0, -68, 4, Math.PI, 0); c.fill();
+    c.restore();
+  }
   function drawBouncePad(c, pd) {
     const life = pd.dur - pd.t;
     let a = Math.min(1, pd.t * 6, life * 3);
@@ -2900,6 +2984,7 @@ const Game = (() => {
       }
     }
     for (const pd of pads) drawBouncePad(c, pd);
+    for (const tu of turrets) drawTurret(c, tu);
     for (const g of grasps) {
       const rise = Math.min(1, g.t * 7), out = g.t > g.dur ? Math.max(0, 1 - (g.t - g.dur) / 0.3) : 1;
       const t = g.target, x = t.alive ? t.root.x : g.x, gy = g.y;
@@ -4536,10 +4621,10 @@ const Game = (() => {
     c.setTransform(k, 0, 0, k, (cam.ox + shakeX) * dpr, (cam.oy + shakeY) * dpr);
 
     amb.drawBack(c, view, time);
-    for (const z of zones) drawZone(c, z, true);
+    for (const z of zones) drawZoneT(c, z, true);
     for (const isl of islands) isl.draw(c, realm, time);
     if (stageDef && stageDef.map) MapKit.drawWorld(c, stageDef.map, islands, time, run && run.gUsed);
-    for (const z of zones) drawZone(c, z, false);
+    for (const z of zones) drawZoneT(c, z, false);
     for (const s of spawns) drawPortal(c, s, worldTop);
     for (const p of pickups) drawPickup(c, p);
 
@@ -4557,7 +4642,7 @@ const Game = (() => {
     for (const e of enemies) if (e.alive) { drawSwipe(c, e); drawMeleeWeapon(c, e); }
 
     for (const w of waves) drawWave(c, w);
-    for (const p of projectiles) drawProjectile(c, p);
+    for (const p of projectiles) drawProjectileT(c, p);
     if (vineSwing && player && input.attack) drawVineRope(c, vineSwing, player);
     for (const v of enemyVines) drawVineRope(c, v, v.owner);
     for (const f of player ? enemies.concat([player]) : enemies) {
@@ -4904,7 +4989,7 @@ const Game = (() => {
       c.strokeStyle = rgba('#b9a6ff', 0.85); c.lineWidth = 3; c.setLineDash([8, 6]);
       c.beginPath(); c.moveTo(h.x, h.y); c.lineTo(p.x, p.y); c.stroke(); c.setLineDash([]);
     }
-    if (tr.length >= 4 && !['cyclone', 'halo', 'sonic', 'hook', 'fly', 'dragonfire', 'bubble', 'soundwave', 'coin', 'card', 'needle', 'glitch', 'grit', 'ink', 'gumball', 'sprinkle'].includes(st) && !MODFX.has(st)) {
+    if (tr.length >= 4 && !['cyclone', 'halo', 'sonic', 'hook', 'fly', 'dragonfire', 'bubble', 'soundwave', 'coin', 'card', 'needle', 'glitch', 'grit', 'ink', 'gumball', 'sprinkle', 'serpent'].includes(st) && !MODFX.has(st)) {
       c.globalCompositeOperation = 'lighter';
       c.strokeStyle = rgba(el.deep, st === 'bolt' ? 0.9 : 0.4); c.lineWidth = st === 'bolt' ? 5 : p.r * 0.9; c.lineCap = 'round';
       c.beginPath(); c.moveTo(tr[0], tr[1]);
@@ -5077,6 +5162,36 @@ const Game = (() => {
         c.beginPath(); c.moveTo(-p.r * 2.4, 0); c.quadraticCurveTo(-p.r * 0.6, -p.r * (1 + wob), p.r * 0.2, -p.r * (1 - wob));
         c.arc(p.r * 0.2, 0, p.r * (1 - wob), -Math.PI / 2, Math.PI / 2); c.quadraticCurveTo(-p.r * 0.6, p.r * (1 + wob), -p.r * 2.4, 0); c.fill();
         c.fillStyle = 'rgba(150,165,255,0.8)'; c.beginPath(); c.ellipse(p.r * 0.35, -p.r * 0.4, p.r * 0.32, p.r * 0.18, -0.4, 0, TAU); c.fill();
+        break;
+      }
+      case 'serpent': {
+        // an ink serpent: a tapering, wriggling body traced along its path, with a head that looks where it goes
+        const n = tr.length / 2;
+        const body = [];
+        for (let i = 0; i < n; i++) {
+          const x = tr[i * 2] - p.x, y = tr[i * 2 + 1] - p.y;
+          const j = Math.min(n - 1, i + 1), k = Math.max(0, i - 1);
+          let nx = -(tr[j * 2 + 1] - tr[k * 2 + 1]), ny = tr[j * 2] - tr[k * 2];
+          const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+          const u = i / Math.max(1, n - 1);   // 0 at the tail, 1 at the head
+          const w = Math.sin(time * 11 - i * 0.75 + p.rot) * p.r * 0.55 * u * (1 - u * 0.6);
+          body.push([x + nx * w, y + ny * w, p.r * (0.25 + u * 0.75)]);
+        }
+        body.push([0, 0, p.r]);
+        c.fillStyle = 'rgba(123,139,255,0.35)';
+        for (const [x, y, r] of body) { c.beginPath(); c.arc(x, y, r + 3, 0, TAU); c.fill(); }
+        c.fillStyle = '#14163a';
+        for (const [x, y, r] of body) { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
+        c.fillStyle = 'rgba(150,165,255,0.55)';
+        for (let i = 2; i < body.length - 1; i += 3) { const [x, y, r] = body[i]; c.beginPath(); c.arc(x - r * 0.25, y - r * 0.3, r * 0.28, 0, TAU); c.fill(); }
+        c.rotate(ang);
+        c.fillStyle = '#14163a'; c.beginPath(); c.ellipse(p.r * 0.3, 0, p.r * 1.25, p.r * 0.95, 0, 0, TAU); c.fill();
+        c.fillStyle = '#e8ecff';
+        for (const s of [-1, 1]) { c.beginPath(); c.arc(p.r * 0.75, s * p.r * 0.42, p.r * 0.22, 0, TAU); c.fill(); }
+        c.fillStyle = '#14163a';
+        for (const s of [-1, 1]) { c.beginPath(); c.arc(p.r * 0.82, s * p.r * 0.42, p.r * 0.1, 0, TAU); c.fill(); }
+        const fl = Math.sin(time * 20 + p.rot) > 0.2;
+        if (fl) { c.strokeStyle = '#7b8bff'; c.lineWidth = 2; c.beginPath(); c.moveTo(p.r * 1.5, 0); c.lineTo(p.r * 2.1, 0); c.lineTo(p.r * 2.4, -p.r * 0.25); c.moveTo(p.r * 2.1, 0); c.lineTo(p.r * 2.4, p.r * 0.25); c.stroke(); }
         break;
       }
       case 'gumball': {
@@ -5302,6 +5417,47 @@ const Game = (() => {
 
 
 
+  /* strong colour tint for custom elements: draw into a scratch canvas, wash the drawn pixels with the
+     element's colour, then put the result back in the world. The box is in world units. */
+  let tintCv = null, tintCx = null;
+  function drawTinted(c, color, x0, y0, x1, y1, draw) {
+    const m = c.getTransform ? c.getTransform() : { a: 1, b: 0 };
+    let k = Math.hypot(m.a, m.b) || 1;
+    const bw = x1 - x0, bh = y1 - y0;
+    if (!(bw > 0 && bh > 0)) return;
+    k = Math.min(k, 1400 / bw, 1400 / bh);
+    const pw = Math.max(1, Math.ceil(bw * k)), ph = Math.max(1, Math.ceil(bh * k));
+    if (!tintCv) { tintCv = document.createElement('canvas'); tintCx = tintCv.getContext('2d'); }
+    if (!tintCx) { draw(c); return; }
+    if (tintCv.width < pw || tintCv.height < ph) { tintCv.width = Math.max(tintCv.width, pw); tintCv.height = Math.max(tintCv.height, ph); }
+    const o = tintCx;
+    o.setTransform(1, 0, 0, 1, 0, 0); o.globalAlpha = 1; o.globalCompositeOperation = 'source-over';
+    o.clearRect(0, 0, pw, ph);
+    o.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+    o.save(); draw(o); o.restore();
+    o.setTransform(1, 0, 0, 1, 0, 0);
+    o.globalCompositeOperation = 'source-atop'; o.globalAlpha = 0.62; o.fillStyle = color; o.fillRect(0, 0, pw, ph);
+    o.globalCompositeOperation = 'source-over'; o.globalAlpha = 1;
+    c.save(); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    c.drawImage(tintCv, 0, 0, pw, ph, x0, y0, pw / k, ph / k);
+    c.restore();
+  }
+  function drawProjectileT(c, p) {
+    const col = modTint(p.el);
+    if (!col) { drawProjectile(c, p); return; }
+    let x0 = p.x, x1 = p.x, y0 = p.y, y1 = p.y;
+    const tr = p.trail;
+    for (let i = 0; i < tr.length; i += 2) { if (tr[i] < x0) x0 = tr[i]; if (tr[i] > x1) x1 = tr[i]; if (tr[i + 1] < y0) y0 = tr[i + 1]; if (tr[i + 1] > y1) y1 = tr[i + 1]; }
+    const pad = (p.r || 10) * 4 + 40;
+    if (p.mv.hook && p.owner.alive) { const h = p.owner.hand(); x0 = Math.min(x0, h.x); x1 = Math.max(x1, h.x); y0 = Math.min(y0, h.y); y1 = Math.max(y1, h.y); }
+    drawTinted(c, col, x0 - pad, y0 - pad, x1 + pad, y1 + pad, o => drawProjectile(o, p));
+  }
+  function drawZoneT(c, z, back) {
+    const col = modTint(z.el);
+    if (!col) { drawZone(c, z, back); return; }
+    const r = (z.r || 160) * 1.3 + 60, h = r + 220;
+    drawTinted(c, col, z.x - r, z.y - h, z.x + r, z.y + r, o => drawZone(o, z, back));
+  }
   function drawWave(c, w) {
     const k = clamp(w.life / w.max * 1.6, 0, 1);
     const h = w.h * (0.4 + k * 0.6);
@@ -5432,12 +5588,12 @@ const Game = (() => {
       const r = z.r * grow;
       if (back) {
         const g = c.createRadialGradient(z.x, z.y, 0, z.x, z.y, r);
-        g.addColorStop(0, 'rgba(20,22,58,0.62)'); g.addColorStop(0.7, 'rgba(26,29,74,0.42)'); g.addColorStop(1, 'rgba(26,29,74,0)');
+        g.addColorStop(0, 'rgba(20,22,58,0.4)'); g.addColorStop(0.7, 'rgba(26,29,74,0.28)'); g.addColorStop(1, 'rgba(26,29,74,0)');
         c.fillStyle = g; c.beginPath(); c.arc(z.x, z.y, r, 0, TAU); c.fill();
         c.fillStyle = '#14163a';
         for (let i = 0; i < 6; i++) {
           const a = i / 6 * TAU + time * 0.5, d = r * 0.42;
-          c.globalAlpha = 0.34;
+          c.globalAlpha = 0.2;
           c.beginPath(); c.arc(z.x + Math.cos(a) * d, z.y + Math.sin(a) * d * 0.7, r * (0.36 + 0.06 * Math.sin(time * 2 + i)), 0, TAU); c.fill();
         }
         c.globalAlpha = 1;
@@ -5446,7 +5602,7 @@ const Game = (() => {
       c.strokeStyle = '#8f9cff'; c.lineWidth = 2.5; c.lineCap = 'round';
       for (let i = 0; i < 4; i++) {
         const base = time * 1.6 + i * TAU / 4;
-        c.globalAlpha = 0.5 * grow;
+        c.globalAlpha = 0.38 * grow;
         c.beginPath();
         for (let j = 0; j <= 14; j++) { const u = j / 14, a = base + u * 3.2, d = r * (0.2 + u * 0.7); const x = z.x + Math.cos(a) * d, y = z.y + Math.sin(a) * d * 0.7; j ? c.lineTo(x, y) : c.moveTo(x, y); }
         c.stroke();
@@ -5689,6 +5845,7 @@ const Game = (() => {
     ev: () => run && run.ev,
     tp: (x, y) => teleport(player, x, y),
     clearWave: () => { for (const e of aliveEnemies()) kill(e, player, 0, -200, P.PELVIS); },   // test helper
+    turrets: () => turrets, shots: () => projectiles,   // test helpers
   };
 
   return {

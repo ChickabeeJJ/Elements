@@ -5,13 +5,15 @@
    ========================================================================= */
 
 class FX {
-  constructor() { this.p = []; this.texts = []; this.arcs = []; }
+  constructor() { this.p = []; this.texts = []; this.arcs = []; this.tint = null; }
 
   clear() { this.p.length = 0; this.texts.length = 0; this.arcs.length = 0; }
 
   add(o) {
     if (this.p.length > 900) this.p.shift();
     const p = Object.assign({ x: 0, y: 0, vx: 0, vy: 0, g: 0, drag: 0, life: 0.6, size: 6, color: '#fff', kind: 'glow', rot: 0, vr: 0, add: true, grow: 0 }, o);
+    // a custom element's own colour washes over the particles its moves throw out (set by the game while they run)
+    if (this.tint && typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color)) p.color = mixHex(p.color, this.tint, 0.6);
     p.max = p.life;
     this.p.push(p);
     return p;
@@ -43,6 +45,7 @@ class FX {
       pts.push([lerp(x0, x1, t) + rand(-16, 16), lerp(y0, y1, t) + rand(-16, 16)]);
     }
     pts.push([x1, y1]);
+    if (this.tint && /^#[0-9a-f]{6}$/i.test(color)) color = mixHex(color, this.tint, 0.6);
     this.arcs.push({ pts, color, life, max: life });
   }
 

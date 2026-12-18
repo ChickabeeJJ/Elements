@@ -179,6 +179,7 @@ const Drop = (() => {
   function open(sel, btn, fromKey) {
     if (active && active.sel === sel) { close(true); return; }
     close();
+    if (typeof ColourPick !== 'undefined') ColourPick.close();
     if (sel.disabled) return;
     const sheet = isSheet();
     const pop = document.createElement('div');
@@ -390,4 +391,197 @@ const Drop = (() => {
   }
 
   return { enhance, close, sync, get isOpen() { return !!active; } };
+})();
+
+/* ------------------------------------------------------------------ built-in colour picker
+   Every <input type="color"> becomes the game's own picker, so it looks and works the same on
+   every phone and computer. The input stays as the hidden value holder: picks fire input (live,
+   while dragging) and change (when the picker closes), so screens keep their own listeners.
+   On PC it opens under its button; on touch screens it opens as a centred card.
+   Pick from swatches, drag the shade square and hue bar, or type a hex code. */
+const ColourPick = (() => {
+  const SWATCHES = ['#ffffff', '#c6ccdc', '#7d8597', '#3b4150', '#16181f', '#000000',
+    '#ff4d4d', '#ff8a3d', '#ffcf4a', '#b6f04a', '#4ade80', '#2ec4a6',
+    '#4dd2ff', '#3b82f6', '#6d5dfc', '#a855f7', '#ff6bd5', '#ff6b8a',
+    '#7a1f2b', '#7a4a1f', '#5c5a1a', '#1f5c34', '#1f3f7a', '#4a1f7a'];
+  let active = null;
+  const isCard = () => document.body.classList.contains('touch') || window.innerWidth <= 600 || (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+  const HEXRE = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i;
+  const normHex = s => {
+    const m = HEXRE.exec(String(s || '').trim());
+    if (!m) return null;
+    let h = m[1].toLowerCase();
+    if (h.length === 3) h = h.split('').map(c => c + c).join('');
+    return '#' + h;
+  };
+  function toHsv(hex) {
+    const n = parseInt(hex.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return { h: (h * 60 + 360) % 360, s: mx ? d / mx : 0, v: mx };
+  }
+  function toHex({ h, s, v }) {
+    const f = k => { const x = (k + h / 60) % 6; return v - v * s * Math.max(0, Math.min(x, 4 - x, 1)); };
+    return '#' + [f(5), f(3), f(1)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
+  }
+  const titleOf = inp => {
+    const l = inp.getAttribute('aria-label') || '';
+    return (l || 'Colour').toUpperCase();
+  };
+  function sync(inp) {
+    const b = inp._cpBtn;
+    if (!b) return;
+    const v = normHex(inp.value) || '#000000';
+    b.querySelector('.cp-sw').style.background = v;
+    b.querySelector('.cp-hex').textContent = v.toUpperCase();
+  }
+  function close(refocus) {
+    if (!active) return;
+    const a = active; active = null;
+    a.cleanup();
+    a.btn.classList.remove('open');
+    a.btn.setAttribute('aria-expanded', 'false');
+    a.pop.classList.add('closing');
+    setTimeout(() => a.pop.remove(), a.card ? 160 : 0);
+    if (a.inp.value !== a.start) a.inp.dispatchEvent(new Event('change', { bubbles: true }));
+    if (refocus && document.contains(a.btn)) a.btn.focus({ preventScroll: true });
+  }
+  function open(inp, btn) {
+    if (active && active.inp === inp) { close(true); return; }
+    close();
+    if (typeof Drop !== 'undefined') Drop.close();
+    if (inp.disabled) return;
+    inp.dispatchEvent(new FocusEvent('focus'));   // screens that snapshot for undo on focus still get it
+    const card = isCard();
+    const start = normHex(inp.value) || '#000000';
+    let hsv = toHsv(start);
+    const pop = document.createElement('div');
+    pop.className = card ? 'dd-overlay cp-overlay' : 'cp-pop';
+    pop.innerHTML = `<div class="cp-box" role="dialog" aria-label="${titleOf(inp)}">
+      ${card ? `<div class="dd-head"><b>${titleOf(inp)}</b><button type="button" class="dd-x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button></div>` : ''}
+      <div class="cp-body">
+        <div class="cp-sv" tabindex="0" aria-label="Shade"><i class="cp-dot"></i></div>
+        <div class="cp-hue" tabindex="0" aria-label="Hue"><i class="cp-knob"></i></div>
+        <div class="cp-sws">${SWATCHES.map(c => `<button type="button" class="cp-s" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
+        <div class="cp-foot"><span class="cp-prev"><i class="cp-old" style="background:${start}"></i><i class="cp-new"></i></span><label class="cp-in"><span>#</span><input type="text" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex code"></label>${card ? '<button type="button" class="btn primary small cp-ok"><b>DONE</b></button>' : ''}</div>
+      </div></div>`;
+    document.body.appendChild(pop);
+    const sv = pop.querySelector('.cp-sv'), dot = pop.querySelector('.cp-dot'), hue = pop.querySelector('.cp-hue'), knob = pop.querySelector('.cp-knob');
+    const hexIn = pop.querySelector('.cp-in input'), nw = pop.querySelector('.cp-new');
+    const paint = (fromText) => {
+      const hex = toHex(hsv);
+      sv.style.background = `linear-gradient(to top, #000, rgba(0,0,0,0)), linear-gradient(to right, #fff, rgba(255,255,255,0)), hsl(${hsv.h}, 100%, 50%)`;
+      dot.style.left = hsv.s * 100 + '%'; dot.style.top = (1 - hsv.v) * 100 + '%';
+      dot.style.background = hex;
+      knob.style.left = hsv.h / 360 * 100 + '%';
+      knob.style.background = `hsl(${hsv.h}, 100%, 50%)`;
+      nw.style.background = hex;
+      if (!fromText) hexIn.value = hex.slice(1).toUpperCase();
+      pop.querySelectorAll('.cp-s').forEach(s => s.classList.toggle('on', s.dataset.c === hex));
+    };
+    const commit = (hex, fromText) => {
+      if (fromText !== 'keep') { const n = toHsv(hex); if (n.s === 0 || n.v === 0) n.h = hsv.h; hsv = n; }   // greys keep the hue you were on
+      paint(fromText === true);
+      const out = toHex(hsv);
+      if (inp.value !== out) { inp.value = out; sync(inp); inp.dispatchEvent(new Event('input', { bubbles: true })); }
+    };
+    const fromHsv = () => commit(toHex(hsv), 'keep');
+    // drag on the shade square and the hue bar
+    const drag = (el, fn) => {
+      el.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        if (el.setPointerCapture && e.pointerId != null) try { el.setPointerCapture(e.pointerId); } catch (_) {}
+        const move = ev => { const r = el.getBoundingClientRect(); fn(Math.max(0, Math.min(1, (ev.clientX - r.left) / (r.width || 1))), Math.max(0, Math.min(1, (ev.clientY - r.top) / (r.height || 1)))); fromHsv(); };
+        move(e);
+        const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+        el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+      });
+    };
+    drag(sv, (x, y) => { hsv.s = x; hsv.v = 1 - y; });
+    drag(hue, x => { hsv.h = Math.min(359.9, x * 360); });
+    sv.onkeydown = e => {
+      const d = e.shiftKey ? 0.1 : 0.02, k = e.key;
+      if (k === 'ArrowLeft') hsv.s = Math.max(0, hsv.s - d); else if (k === 'ArrowRight') hsv.s = Math.min(1, hsv.s + d);
+      else if (k === 'ArrowUp') hsv.v = Math.min(1, hsv.v + d); else if (k === 'ArrowDown') hsv.v = Math.max(0, hsv.v - d); else return;
+      e.preventDefault(); fromHsv();
+    };
+    hue.onkeydown = e => {
+      const d = e.shiftKey ? 20 : 4, k = e.key;
+      if (k === 'ArrowLeft' || k === 'ArrowDown') hsv.h = (hsv.h - d + 360) % 360; else if (k === 'ArrowRight' || k === 'ArrowUp') hsv.h = (hsv.h + d) % 360; else return;
+      e.preventDefault(); fromHsv();
+    };
+    pop.querySelectorAll('.cp-s').forEach(s => s.onclick = e => { e.stopPropagation(); commit(s.dataset.c); });
+    hexIn.oninput = () => { const h = normHex(hexIn.value); hexIn.parentNode.classList.toggle('bad', !h && hexIn.value.length > 0); if (h && hexIn.value.replace('#', '').length === 6) commit(h, true); };
+    hexIn.onblur = () => paint();
+    const x = pop.querySelector('.dd-x'); if (x) x.onclick = e => { e.stopPropagation(); close(true); };
+    const ok = pop.querySelector('.cp-ok'); if (ok) ok.onclick = e => { e.stopPropagation(); close(true); };
+    paint();
+    btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
+    if (!card) {
+      const r = btn.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+      const w = pop.offsetWidth || 248, h = pop.offsetHeight || 300;
+      const down = vh - r.bottom - 8 >= h || vh - r.bottom >= r.top;
+      pop.style.left = Math.max(8, Math.min(r.left, vw - w - 8)) + 'px';
+      pop.style.top = (down ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + 'px';
+      pop.classList.toggle('up', !down);
+      setTimeout(() => { if (active && active.pop === pop) sv.focus({ preventScroll: true }); }, 0);
+    } else pop.onclick = e => { if (e.target === pop) close(true); };
+    const onKey = e => {
+      if (e.key === 'Tab') return;
+      e.stopPropagation();   // keys belong to the picker, not the game or editor behind it
+      if (e.key === 'Escape') { e.preventDefault(); if (inp.value !== start) { hsv = toHsv(start); fromHsv(); } close(true); }
+      else if (e.key === 'Enter' && document.activeElement !== hexIn) { e.preventDefault(); close(true); }
+      else if (e.key === 'Enter') { e.preventDefault(); hexIn.blur(); }
+    };
+    const onDown = e => { if (!pop.contains(e.target) && !btn.contains(e.target)) close(); };
+    const onScroll = e => { if (!card && !pop.contains(e.target)) close(); };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('scroll', onScroll, true);
+    active = { inp, btn, pop, card, start, cleanup() {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('scroll', onScroll, true);
+    } };
+  }
+  function upgrade(inp) {
+    if (inp._cpBtn || inp.type !== 'color') return;
+    const wrap = document.createElement('span');
+    wrap.className = 'cp';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cp-btn';
+    btn.setAttribute('aria-haspopup', 'dialog');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-label', inp.getAttribute('aria-label') || 'Colour');
+    btn.innerHTML = '<span class="cp-sw"></span><span class="cp-hex"></span>';
+    btn.onclick = e => { e.preventDefault(); e.stopPropagation(); open(inp, btn); };
+    inp.classList.add('dd-native');
+    inp.tabIndex = -1;
+    inp.setAttribute('aria-hidden', 'true');
+    inp.inert = true;
+    inp._cpBtn = btn;
+    inp.addEventListener('input', () => sync(inp));
+    inp.parentNode.insertBefore(wrap, inp);
+    wrap.appendChild(inp);
+    wrap.appendChild(btn);
+    sync(inp);
+  }
+  function enhance(root) {
+    if (!root || !root.querySelectorAll) return;
+    if (root.tagName === 'INPUT') upgrade(root);
+    root.querySelectorAll('input[type="color"]').forEach(upgrade);
+  }
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    const watch = () => {
+      enhance(document.body);
+      new MutationObserver(muts => {
+        for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) enhance(n);
+        if (active && !document.contains(active.inp)) close();
+      }).observe(document.body, { childList: true, subtree: true });
+    };
+    if (document.body) watch(); else document.addEventListener('DOMContentLoaded', watch);
+  }
+  return { enhance, close, sync, get isOpen() { return !!active; }, toHsv, toHex };
 })();
