@@ -9,7 +9,7 @@ const CHANGELOG = [
     { h: 'Mods', items: [
       'New <b>Mods</b> tab in the Shop. Build your own elements (colours, emblem and three moves you can retune), custom enemies that join the waves, and rule sets like low gravity or glass cannons.',
       'Turn mods on or off with one switch. Modded runs are just for fun: they earn no gems, stars, quest progress or trophies, and the Arena stays closed until mods are off.',
-      'Mods are now a one-time unlock for 7,500 gems. Map layouts are checked for offensive shapes before they can be saved or installed.',
+      'Mods are now a one-time unlock for 5,000 gems. Map layouts are checked for offensive shapes before they can be saved or installed.',
     ] },
     { h: 'Map Maker', items: [
       'A full <b>Map Maker</b> in Mods. Place and resize islands, make them bob, slide or orbit, then set your hero start and numbered enemy spawn points.',

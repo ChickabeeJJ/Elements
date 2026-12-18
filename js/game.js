@@ -3524,6 +3524,8 @@ const Game = (() => {
       res.custom = stageDef && stageDef.custom ? { id: stageDef.mapId, name: stageDef.name } : null;
       if (res.won && (mode === 'stage' || mode === 'event')) res.stars = hpRatio >= 0.65 && run.falls === 0 ? 3 : hpRatio >= 0.3 ? 2 : 1;
       if (mode === 'endless') res.bestKills = Save.data.endlessBest;
+      // a Winterfest result needs its stage to draw, modded or not (without it the result screen never opened)
+      if (mode === 'event') { res.evI = run.evI; res.evMode = stageDef.mode; res.tutorial = !!(run.ev && run.ev.tut); }
       hooks.onEnd && hooks.onEnd(res);
       return;
     }

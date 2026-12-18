@@ -84,7 +84,7 @@ const ModGuard = (() => {
 /* ------------------------------------------------------------ mods */
 const Mods = (() => {
   const LIMITS = { mods: 32, elements: 8, maps: 12 };
-  const UNLOCK_COST = 7500;
+  const UNLOCK_COST = 5000;
   const RANGE = {
     // wide on purpose: mods are for fun, so values can go far past anything in the campaign
     dmg: [5, 2000], cd: [10, 500], size: [20, 500], speed: [20, 500], knock: [0, 2000],
@@ -427,6 +427,10 @@ const Mods = (() => {
       applied.push(id);
     }
   }
+  // the UI listens here so switching mods on or off shows everywhere at once
+  let onChange = null;
+  const applyRaw = apply;
+  function applyAndNotify() { applyRaw(); if (onChange) try { onChange(); } catch (e) { console.warn('mods onChange', e); } }
 
   function list() { return data().list; }
   function enabled(kind) { const d = data(); return d.on ? d.list.filter(m => m.on && (!kind || m.kind === kind)) : []; }
@@ -442,12 +446,12 @@ const Mods = (() => {
     if (r.mod.kind === 'element' && i < 0 && L.filter(m => m.kind === 'element').length >= LIMITS.elements) return { ok: false, reason: `Up to ${LIMITS.elements} custom elements.` };
     if (r.mod.kind === 'map' && i < 0 && L.filter(m => m.kind === 'map').length >= LIMITS.maps) return { ok: false, reason: `Up to ${LIMITS.maps} maps.` };
     if (i >= 0) L[i] = r.mod; else L.unshift(r.mod);
-    Save.save(); apply();
+    Save.save(); applyAndNotify();
     return { ok: true, mod: r.mod };
   }
-  function remove(id) { const d = data(); d.list = d.list.filter(m => m.id !== id); Save.save(); apply(); }
-  function toggle(id, on) { const m = list().find(x => x.id === id); if (m) { m.on = on; Save.save(); apply(); } }
-  function setOn(on) { data().on = !!on; Save.save(); apply(); }
+  function remove(id) { const d = data(); d.list = d.list.filter(m => m.id !== id); Save.save(); applyAndNotify(); }
+  function toggle(id, on) { const m = list().find(x => x.id === id); if (m) { m.on = on; Save.save(); applyAndNotify(); } }
+  function setOn(on) { data().on = !!on; Save.save(); applyAndNotify(); }
   function isOn() { return !!data().on; }
 
   /* -------- share codes: ER1.<base64 json>.<checksum>; validated in full on the way in */
@@ -552,5 +556,5 @@ const Mods = (() => {
     { kind: 'rules', name: 'Glass Cannons', desc: 'Everyone has half the health. Every hit counts.', heroHp: 50, foeHp: 50, allDmg: 100, lowGrav: false },
   ];
 
-  return { ModGuard, RANGE, LIMITS, UNLOCK_COST, TRAITS, MAX_TRAITS, PERKS, MAX_PERKS, MAPL, unlocked, unlock, maps, blankMap, mapStage, foeSpec, TYPES, mains, powers, findMove, list, enabled, active, isOn, setOn, toggle, save, remove, clean, apply, toCode, fromCode, install, rules, swapFoe, FEATURED };
+  return { ModGuard, RANGE, LIMITS, UNLOCK_COST, TRAITS, MAX_TRAITS, PERKS, MAX_PERKS, MAPL, unlocked, unlock, maps, blankMap, mapStage, foeSpec, TYPES, mains, powers, findMove, list, enabled, active, isOn, setOn, toggle, save, remove, clean, apply: applyAndNotify, set onChange(fn) { onChange = fn; }, toCode, fromCode, install, rules, swapFoe, FEATURED };
 })();

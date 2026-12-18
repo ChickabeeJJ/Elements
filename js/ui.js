@@ -763,7 +763,7 @@ const UI = (() => {
     $('codex').querySelector('.codex').classList.toggle('hidden', !els);
     $('shopPane').classList.toggle('hidden', els || mods);
     $('modsPane').classList.toggle('hidden', !mods);
-    if (mods) renderMods(); else if (!els) renderShop();
+    if (mods) renderMods(); else if (!els) renderShop(); else renderCodex();   // the element list is rebuilt so mods switched off are gone
     fitScreen();
     fitShopTabs();
   }
@@ -1947,7 +1947,16 @@ const UI = (() => {
   // Find Match, a stage in Stages).
   function showResult(res) {
     $('bossBar').classList.add('hidden');
-    renderResult(res);
+    // the result screen must always open: if one can't be drawn, a plain one still lets the player move on
+    try { renderResult(res); }
+    catch (e) {
+      console.warn('result screen fallback', e);
+      modal(`<h2 class="${res.won ? 'win' : 'lose'}">${res.won ? 'CLEARED!' : 'DEFEATED'}</h2>
+        <div class="actions result-actions"><button class="btn" id="rMenu"><b>MENU</b></button><button class="btn primary" id="rRetry"><b>RETRY</b></button></div>`, sh => {
+        sh.querySelector('#rMenu').onclick = () => { Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); show('home'); };
+        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Game.quit(); relaunch(); };
+      }, 'result');
+    }
   }
   function renderResult(res) {
     const tiles = `<div class="stat-tiles"><div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.ringouts}</b><small>RING OUTS</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div></div>`;
@@ -2506,6 +2515,12 @@ const UI = (() => {
     Meta.onNotify(text => toast(text));
 
     Platform.onAuth(() => { Save.load(); applySettings(); if (current === 'home') refreshHome(); });
+    // switching mods on or off (or adding, removing, toggling one) shows everywhere straight away
+    Mods.onChange = () => {
+      if (!ELEMENT_BY_ID[codexSel]) codexSel = Save.loadout()[0];
+      if (current === 'home') refreshHome();
+      if (current === 'codex' && shopTab === 'elements') renderCodex();
+    };
 
     applySettings();
     Game.idleScene(0);
@@ -2582,8 +2597,7 @@ const UI = (() => {
     const i = res.evI, w = WINTER_STAGES[i], M = WINTER_MODES[w.mode];
     const hasNext = i + 1 < WINTER_COUNT;
     if (res.won) {
-      Meta.track('evStages');
-      if (w.mode === 'snowman') Meta.track('snowman');
+      if (!res.modded) { Meta.track('evStages'); if (w.mode === 'snowman') Meta.track('snowman'); }
       const hat = res.hat ? HAT_BY_ID[res.hat] : null;
       modal(`
         <h2 class="win">${res.tutorial ? 'READY FOR WINTERFEST!' : w.mode === 'boss' ? (i === WINTER_COUNT - 1 ? 'WINTERFEST SAVED!' : 'BOSS DEFEATED!') : 'STAGE CLEARED!'}</h2>

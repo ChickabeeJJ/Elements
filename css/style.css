@@ -3037,6 +3037,22 @@ body.touch .mm-foe .dd-btn { min-height: 36px; font-size: 12.5px; }
 .mm-selbar .btn.small { min-height: 28px; padding: 3px 10px; gap: 5px; }
 .mm-selbar .btn.small b { font-size: 10.5px; }
 .mm-selbar .btn.small .ic { width: 12px; height: 12px; }
+/* one clean row: every control the same height, icons beside their labels, nothing clipped or stacked */
+.mm-selbar { flex-wrap: nowrap; width: max-content; white-space: nowrap; }
+.mm-selbar > * { flex: 0 0 auto; }
+.mm-selbar .mm-sel-lbl { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.mm-selbar .mm-sel-lbl b { display: block; overflow: hidden; text-overflow: ellipsis; }
+.mm-selbar .btn.small { flex-direction: row; align-items: center; height: 28px; min-height: 28px; max-width: none; }
+.mm-selbar .btn.small > span { display: inline-flex; align-items: center; line-height: 0; }
+.mm-selbar .round.mini { width: 28px; height: 28px; min-height: 28px; }
+body.touch .mm-selbar .btn.small, body.touch .mm-selbar .round.mini { height: 30px; min-height: 30px; }
+body.touch .mm-selbar .round.mini { width: 30px; }
+@media (max-width: 760px), (max-height: 500px) {
+  .mm-selbar { gap: 4px; padding: 4px 4px 4px 8px; bottom: 30px; }
+  .mm-selbar .btn.small { padding: 3px 8px; gap: 4px; }
+  .mm-selbar .btn.small b { font-size: 10px; letter-spacing: 0.03em; }
+  .mm-sel-lbl b { font-size: 10px; letter-spacing: 0.05em; }
+}
 
 /* ===================== Mobile: all 5 Shop tabs (including Mods) visible without scrolling ===================== */
 body.portrait #codex .shop-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: visible; gap: 2px; }
