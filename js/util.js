@@ -190,7 +190,7 @@ const Drop = (() => {
     if (sheet) {
       const head = document.createElement('div');
       head.className = 'dd-head';
-      head.innerHTML = `<i class="dd-grip" aria-hidden="true"></i><b>${esc(titleOf(sel))}</b><button type="button" class="dd-x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>`;
+      head.innerHTML = `<b>${esc(titleOf(sel))}</b><button type="button" class="dd-x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>`;
       head.querySelector('.dd-x').onclick = e => { e.stopPropagation(); close(true); };
       list.appendChild(head);
     }
@@ -220,6 +220,34 @@ const Drop = (() => {
         for (const o of child.children) if (o.tagName === 'OPTION') addOpt(o);
       } else if (child.tagName === 'OPTION') addOpt(child);
     }
+    // long lists get a search box (it never grabs focus on a tap, so no keyboard pops up uninvited)
+    let search = null, none = null;
+    if (items.length > 10) {
+      const wrapS = document.createElement('label');
+      wrapS.className = 'dd-search';
+      wrapS.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><input type="text" placeholder="Search" autocomplete="off" spellcheck="false" aria-label="Search the list">';
+      search = wrapS.querySelector('input');
+      none = document.createElement('div');
+      none.className = 'dd-none hidden';
+      none.textContent = 'Nothing matches';
+      scroll.appendChild(none);
+      search.oninput = () => {
+        const q = search.value.trim().toLowerCase();
+        let shown = 0, grp = null, grpHas = false;
+        const endGrp = () => { if (grp) grp.classList.toggle('hidden', !grpHas); };
+        for (const el of scroll.children) {
+          if (el.classList.contains('dd-grp')) { endGrp(); grp = el; grpHas = false; continue; }
+          if (!el.classList.contains('dd-opt')) continue;
+          const hit = !q || el.textContent.toLowerCase().includes(q) || (grp && grp.textContent.toLowerCase().includes(q));
+          el.classList.toggle('hidden', !hit);
+          if (hit) { shown++; grpHas = true; }
+        }
+        endGrp();
+        none.classList.toggle('hidden', shown > 0);
+        scroll.scrollTop = 0;
+      };
+      list.insertBefore(wrapS, list.firstChild && list.firstChild.classList.contains('dd-head') ? list.firstChild.nextSibling : list.firstChild);
+    }
     list.appendChild(scroll);
     pop.appendChild(list);
     document.body.appendChild(pop);
@@ -246,12 +274,13 @@ const Drop = (() => {
     let idx = items.findIndex(x => x.classList.contains('on'));
     if (idx < 0) idx = 0;
     const cur = items[idx];
-    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    if (cur) cur.scrollIntoView({ block: sheet ? 'center' : 'nearest' });
+    const usable = b => !b.disabled && !b.classList.contains('hidden');
     const focusAt = (i, d = 1) => {
-      if (!items.length) return;
+      if (!items.some(usable)) return;
       for (let n = 0; n < items.length; n++) {
         const k = ((i + n * d) % items.length + items.length) % items.length;
-        if (!items[k].disabled) { idx = k; break; }
+        if (usable(items[k])) { idx = k; break; }
       }
       items[idx].focus({ preventScroll: true });
       items[idx].scrollIntoView({ block: 'nearest' });
@@ -265,6 +294,11 @@ const Drop = (() => {
       if (k !== 'Tab') e.stopPropagation();   // while a menu is open, keys belong to it, not the game or editor behind
       if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
       if (k === 'Tab') { close(); return; }
+      const inSearch = search && document.activeElement === search;
+      if (inSearch) {
+        if (k === 'ArrowDown' || k === 'Enter') { e.preventDefault(); const first = items.findIndex(usable); if (first >= 0) { if (k === 'Enter' && items.filter(usable).length === 1) items[first].click(); else focusAt(first); } }
+        return;   // letters go into the search box
+      }
       if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); focusAt(idx + (k === 'ArrowDown' ? 1 : -1), k === 'ArrowDown' ? 1 : -1); return; }
       if (k === 'Home' || k === 'End') { e.preventDefault(); e.stopPropagation(); focusAt(k === 'Home' ? 0 : items.length - 1, k === 'Home' ? 1 : -1); return; }
       if ((k === 'Enter' || k === ' ') && items.includes(document.activeElement)) { e.preventDefault(); e.stopPropagation(); document.activeElement.click(); return; }
@@ -272,14 +306,15 @@ const Drop = (() => {
         e.stopPropagation();
         const now = performance.now();
         typed = (now - typedT < 700 ? typed : '') + k.toLowerCase(); typedT = now;
-        const hit = items.findIndex(b => !b.disabled && b.textContent.trim().toLowerCase().startsWith(typed));
+        const hit = items.findIndex(b => usable(b) && b.textContent.trim().toLowerCase().startsWith(typed));
         if (hit >= 0) focusAt(hit);
       }
     };
     const onDown = e => { if (!pop.contains(e.target) && !btn.contains(e.target)) close(); };
     // a fixed menu would drift away from its button if the page behind it scrolls
     const onScroll = e => { if (!sheet && !pop.contains(e.target)) close(); };
-    const onResize = () => close();
+    // a phone's keyboard opening (for search) resizes the page, so the centred menu stays open
+    const onResize = () => { if (!sheet) close(); };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('scroll', onScroll, true);
