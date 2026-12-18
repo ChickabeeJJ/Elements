@@ -585,3 +585,10 @@ const ColourPick = (() => {
   }
   return { enhance, close, sync, get isOpen() { return !!active; }, toHsv, toHex };
 })();
+
+/* The game's own sliders: range inputs are drawn by css/style.css (.mod-sl); this keeps the filled
+   part of the track (--p) following the knob as it moves. */
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t && t.type === 'range') { const lo = +t.min || 0, hi = +t.max || 100; t.style.setProperty('--p', ((+t.value - lo) / (hi - lo || 1) * 100).toFixed(1) + '%'); }
+}, true);

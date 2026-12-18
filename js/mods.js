@@ -86,14 +86,15 @@ const Mods = (() => {
   const LIMITS = { mods: 32, elements: 8, maps: 12 };
   const UNLOCK_COST = 7500;
   const RANGE = {
-    dmg: [50, 200], cd: [50, 200], size: [60, 160], speed: [60, 150], knock: [50, 200],
-    hp: [50, 300], foeDmg: [50, 200], scale: [80, 140], move: [70, 150], rate: [10, 100],
-    heroHp: [50, 300], foeHp: [25, 300], allDmg: [25, 200],
+    // wide on purpose: mods are for fun, so values can go far past anything in the campaign
+    dmg: [5, 2000], cd: [10, 500], size: [20, 500], speed: [20, 500], knock: [0, 2000],
+    hp: [5, 5000], foeDmg: [5, 2000], scale: [40, 300], move: [20, 500], rate: [5, 100],
+    heroHp: [5, 5000], foeHp: [5, 5000], allDmg: [5, 2000],
   };
   const clampPct = (k, v) => { const [a, b] = RANGE[k]; v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 100; };
   const HEX = /^#[0-9a-f]{6}$/i;
   const KINDS = ['element', 'enemy', 'rules', 'map'];
-  // enemy traits: up to MAX_TRAITS each (the game runs them in js/game.js)
+  // enemy traits: pick as many as you like (the game runs them in js/game.js)
   const TRAITS = {
     armored: { name: 'Armored', desc: 'Takes 35% less damage and less knockback.' },
     regen: { name: 'Regenerating', desc: 'Heals when it hasn\'t been hit for a moment.' },
@@ -110,8 +111,8 @@ const Mods = (() => {
     ghost: { name: 'Ghost', desc: 'Flickers. 25% of attacks pass through it.' },
     boss: { name: 'Boss', desc: 'Four times the health and a boss health bar.' },
   };
-  const MAX_TRAITS = 3;
-  // element perks: gimmicks borrowed from the roster that a custom element can give all its moves (up to MAX_PERKS)
+  const MAX_TRAITS = Infinity;   // no limit
+  // element perks (shown as traits): gimmicks borrowed from the roster, picked separately for each move, no limit
   // shot: only changes moves that fire projectiles; hit: rides along on every hit the element lands
   const PERKS = {
     homing:   { name: 'Homing', from: 'Void', kind: 'shot', desc: 'Shots curve toward the nearest foe.' },
@@ -120,7 +121,7 @@ const Mods = (() => {
     chain:    { name: 'Chain zap', from: 'Storm', kind: 'shot', desc: 'Hits arc on to two more foes for half damage.' },
     splinter: { name: 'Splinter', from: 'Slime', kind: 'shot', desc: 'Shots burst into three small pieces when they land.' },
     blast:    { name: 'Blast', from: 'Ember', kind: 'shot', desc: 'Shots explode on impact.' },
-    twin:     { name: 'Twin shot', from: 'Joker', kind: 'shot', desc: 'The main attack fires one more shot, each a bit weaker.' },
+    twin:     { name: 'Twin shot', from: 'Joker', kind: 'shot', desc: 'Fires one more shot, each a bit weaker.' },
     growing:  { name: 'Growing', from: 'Echo', kind: 'shot', desc: 'Shots swell bigger the further they fly.' },
     burn:     { name: 'Burn', from: 'Ember', kind: 'hit', desc: 'Every hit sets foes on fire for a moment.' },
     poison:   { name: 'Poison', from: 'Venom', kind: 'hit', desc: 'Every hit poisons foes.' },
@@ -132,7 +133,7 @@ const Mods = (() => {
     slayer:   { name: 'Giant slayer', from: 'Workshop', kind: 'hit', desc: '50% more damage to bosses and brutes.' },
     lucky:    { name: 'Lucky crits', from: 'Joker', kind: 'hit', desc: '15% chance for any hit to deal double damage.' },
   };
-  const MAX_PERKS = 3;
+  const MAX_PERKS = Infinity;   // no limit
   const TYPES = ['grunt', 'caster', 'brute'];
   const NO_TEMPLATE = new Set(['rhythm']);   // Tempo's Encore pauses the match for a mini game: not a building block
 
@@ -174,8 +175,17 @@ const Mods = (() => {
     const d = Save.data;
     if (!d.mods || typeof d.mods !== 'object') d.mods = { on: false, list: [] };
     if (!Array.isArray(d.mods.list)) d.mods.list = [];
+    if (!d.mods.perMove) { d.mods.list.forEach(migratePerks); d.mods.perMove = true; }
     return d.mods;
   };
+  // older custom elements had one set of traits for the whole element: each move now gets its own copy
+  function migratePerks(m) {
+    if (!m || m.kind !== 'element' || !Array.isArray(m.moves)) return m;
+    const old = Array.isArray(m.perks) ? m.perks : [];
+    for (const mv of m.moves) if (mv && !Array.isArray(mv.perks)) mv.perks = old.slice();
+    delete m.perks;
+    return m;
+  }
   const uid = () => 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
 
   /* -------- validation: everything that is saved, installed or shared passes through here */
@@ -190,10 +200,9 @@ const Mods = (() => {
     if (raw.kind === 'element') {
       if (!HEX.test(raw.color) || !HEX.test(raw.deep)) return { ok: false, reason: 'Pick both colours.' };
       if (!ICON_PATHS[raw.icon] || raw.icon === 'none') return { ok: false, reason: 'Pick an emblem.' };
-      const pk = Array.isArray(raw.perks) ? [...new Set(raw.perks)] : [];
-      if (pk.some(t => !PERKS[t])) return { ok: false, reason: 'Unknown trait.' };
-      if (pk.length > MAX_PERKS) return { ok: false, reason: `Up to ${MAX_PERKS} traits.` };
-      Object.assign(m, { color: raw.color.toLowerCase(), deep: raw.deep.toLowerCase(), icon: raw.icon, perks: pk, moves: [] });
+      // older share codes carry one trait list for the whole element: it becomes every move's list
+      const legacy = Array.isArray(raw.perks) ? raw.perks : [];
+      Object.assign(m, { color: raw.color.toLowerCase(), deep: raw.deep.toLowerCase(), icon: raw.icon, moves: [] });
       const ms = Array.isArray(raw.moves) ? raw.moves : [];
       for (let i = 0; i < 3; i++) {
         const r = Object.assign({}, ms[i] || {}), pool = i === 0 ? mains() : powers();
@@ -201,7 +210,9 @@ const Mods = (() => {
         if (!pool.some(t => t.id === r.from)) return { ok: false, reason: `Pick a ${i === 0 ? 'main attack' : 'power ' + i}.` };
         const mn = r.name ? ModGuard.check(r.name, { max: 18, label: 'Move name' }) : { ok: true, text: '' };
         if (!mn.ok) return mn;
-        m.moves.push({ from: r.from, name: mn.text, dmg: clampPct('dmg', r.dmg ?? 100), cd: clampPct('cd', r.cd ?? 100), size: clampPct('size', r.size ?? 100), speed: clampPct('speed', r.speed ?? 100), knock: clampPct('knock', r.knock ?? 100) });
+        const pk = [...new Set(Array.isArray(r.perks) ? r.perks : legacy)];
+        if (pk.some(t => !PERKS[t])) return { ok: false, reason: 'Unknown trait.' };
+        m.moves.push({ from: r.from, name: mn.text, dmg: clampPct('dmg', r.dmg ?? 100), cd: clampPct('cd', r.cd ?? 100), size: clampPct('size', r.size ?? 100), speed: clampPct('speed', r.speed ?? 100), knock: clampPct('knock', r.knock ?? 100), perks: pk });
       }
     } else if (raw.kind === 'enemy') {
       if (!TYPES.includes(raw.type)) return { ok: false, reason: 'Pick a body type.' };
@@ -209,7 +220,6 @@ const Mods = (() => {
       if (HATS.length && raw.hat && !HATS.some(h => h.id === raw.hat)) return { ok: false, reason: 'Unknown hat.' };
       const tr = Array.isArray(raw.traits) ? [...new Set(raw.traits)] : [];
       if (tr.some(t => !TRAITS[t])) return { ok: false, reason: 'Unknown trait.' };
-      if (tr.length > MAX_TRAITS) return { ok: false, reason: `Up to ${MAX_TRAITS} traits.` };
       Object.assign(m, { type: raw.type, el: raw.el, hat: raw.hat || null, hp: clampPct('hp', raw.hp ?? 100), dmg: clampPct('foeDmg', raw.dmg ?? 100), scale: clampPct('scale', raw.scale ?? 100), move: clampPct('move', raw.move ?? 100), rate: clampPct('rate', raw.rate ?? 35), traits: tr });
     } else if (raw.kind === 'map') {
       const r = cleanMap(raw, m);
@@ -358,7 +368,7 @@ const Mods = (() => {
     mv.type = slot === 'main' ? src.m.type : 'power';
     scale(mv, ['dmg', 'dps', 'airDmg'], spec.dmg / 100);
     scale(mv, SIZE_KEYS, spec.size / 100);
-    mv.cd *= spec.cd / 100;
+    mv.cd = Math.max(0.05, mv.cd * spec.cd / 100);   // a floor so very short cooldowns can't flood the screen
     if (mv.speed) mv.speed *= spec.speed / 100;
     scale(mv, ['knock'], spec.knock / 100);
     return mv;
@@ -379,7 +389,7 @@ const Mods = (() => {
         case 'splinter': if (shot) mv.split = mv.split ? { ...mv.split, n: mv.split.n + 1 }
           : { n: 3, speed: 520, radius: Math.max(6, (mv.radius || 10) * 0.55), dmg: Math.max(1, Math.round(d * 0.35)), knock: 200, lift: 0.4, grav: 1200, life: 0.8, style: mv.style }; break;
         case 'blast': if (shot && !mv.explode) mv.explode = { r: 64, dmg: Math.max(2, Math.round(d * 0.45)), knock: 280 }; break;
-        case 'twin': if (mv.kind === 'projectile' && mv.slot === 'main' && !mv.radial) {
+        case 'twin': if (mv.kind === 'projectile' && !mv.radial) {
           const n = mv.count || 1; mv.count = n + 1; mv.spread = mv.spread || 0.12; mv.dmg = Math.max(1, d * (n + 0.6) / (n + 1)); } break;
         case 'growing': if (shot) mv.grow = Math.max(mv.grow || 0, 40); break;
         case 'burn': mv.burn = mv.burn || { dps: 5, dur: 2.2 }; break;
@@ -410,7 +420,8 @@ const Mods = (() => {
       const id = 'mod_' + m.id;
       const moves = m.moves.map((s, i) => buildMove(s, ['main', 'p1', 'p2'][i], id, i));
       if (moves.some(x => !x)) continue;
-      for (const mv of moves) addPerks(mv, m.perks);
+      // each move carries its own traits (older saves: the element's one list)
+      moves.forEach((mv, i) => addPerks(mv, (m.moves[i] && m.moves[i].perks) || m.perks));
       const e = { id, name: m.name, color: m.color, deep: m.deep, price: 0, mod: true, modIcon: m.icon, blurb: m.desc || 'A modded element.', moves };
       ELEMENTS.push(e); ELEMENT_BY_ID[id] = e; AURA[id] = m.color; ICON_PATHS[id] = ICON_PATHS[m.icon];
       applied.push(id);

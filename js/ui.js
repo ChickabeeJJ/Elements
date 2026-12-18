@@ -14,7 +14,6 @@ const UI = (() => {
   let lastStart = null;
   let hudCache = {};
   let coachStep = 0;
-  let rotateDismissed = false;
   let returnTo = 'home';
 
   const colorOf = id => (ELEMENT_BY_ID[id] || NEUTRAL).color;
@@ -720,7 +719,6 @@ const UI = (() => {
       const refresh = () => { applyAccentTheme(sel[0]); drawSlots(); drawGrid(); sh.querySelector('#loDone').classList.toggle('is-off', !sel.length); };
       mountTools(sh.querySelector('#loTools'), loFilter, drawGrid);
       refresh();
-      nudgeScroll(grid, 'y');
       // the back arrow saves like DONE, but with nothing equipped it discards the edits
       sh.querySelector('#loBack').onclick = () => {
         if (sel.length) { sh.querySelector('#loDone').click(); return; }
@@ -748,7 +746,6 @@ const UI = (() => {
     setShopTab(tab || 'elements');
     const on = $('codexList').querySelector('.et.on');
     if (on) on.scrollIntoView({ block: 'nearest' });
-    nudgeScroll($('codexList'), 'y');
   }
 
   /* --------------------------------------------------------------- shop */
@@ -766,7 +763,6 @@ const UI = (() => {
     $('codex').querySelector('.codex').classList.toggle('hidden', !els);
     $('shopPane').classList.toggle('hidden', els || mods);
     $('modsPane').classList.toggle('hidden', !mods);
-    $('codexCountPill').classList.toggle('ghost', !els);   // keeps its space, so the bar doesn't shift
     if (mods) renderMods(); else if (!els) renderShop();
     fitScreen();
     fitShopTabs();
@@ -930,7 +926,7 @@ const UI = (() => {
   const themeName = id => (REALMS.find(r => r.id === id) || REALMS[0]).name.toUpperCase();
   function modSummary(m) {
     if (m.kind === 'map') { const foes = m.waves.reduce((a, w) => a + w.reduce((b, e) => b + e.n, 0), 0); return `${themeName(m.theme)} · ${m.islands.length} ISLANDS · ${m.waves.length} WAVES · ${foes} FOES`; }
-    if (m.kind === 'enemy' && m.traits && m.traits.length) return `${NAME(m.el)} ${ENEMY_TYPES[m.type].label.toUpperCase()} · HP ${m.hp}% · ${m.traits.map(t => Mods.TRAITS[t].name.toUpperCase()).join(' · ')}`;
+    if (m.kind === 'enemy' && m.traits && m.traits.length) return `${NAME(m.el)} ${ENEMY_TYPES[m.type].label.toUpperCase()} · HP ${m.hp}% · ${m.traits.slice(0, 3).map(t => Mods.TRAITS[t].name.toUpperCase()).join(' · ')}${m.traits.length > 3 ? ` +${m.traits.length - 3}` : ''}`;
     if (m.kind === 'element') return m.moves.map((x, i) => esc(x.name || (Mods.findMove(x.from) || { m: { name: '?' } }).m.name)).join(' · ');
     if (m.kind === 'enemy') return `${NAME(m.el)} ${ENEMY_TYPES[m.type].label.toUpperCase()} · HP ${m.hp}% · DMG ${m.dmg}% · JOINS ${m.rate}%`;
     const r = [];
@@ -1011,7 +1007,6 @@ const UI = (() => {
       <div class="mods-list">${body}</div>
     </div>`;
     Icons.hydrate(pane);
-    moreCue(pane.querySelector('.mods-list'), '.mod-row');
     const q = sel => pane.querySelectorAll(sel);
     $('modsMaster').onclick = () => {
       Sfx.click(); Mods.setOn(!Mods.isOn());
@@ -1070,14 +1065,37 @@ const UI = (() => {
     enemy: [['hp', 'HEALTH', 'hp'], ['dmg', 'DAMAGE', 'foeDmg'], ['scale', 'SIZE', 'scale'], ['move', 'SPEED', 'move'], ['rate', 'JOINS WAVES', 'rate']],
     rules: [['heroHp', 'YOUR HEALTH'], ['foeHp', 'FOE HEALTH'], ['allDmg', 'ALL DAMAGE']],
   };
-  const slider = (key, label, val, range, attr) => `<label class="mod-sl"><span>${label}</span><input type="range" min="${range[0]}" max="${range[1]}" step="5" value="${val}" ${attr}="${key}"><b>${val}%</b></label>`;
+  // the ranges run from a few percent to thousands, so the slider is curved: fine steps around 100%,
+  // big jumps out at the extremes. The input holds a 0..1000 position; SL turns it into a value and back.
+  const SL = {
+    off: 10,
+    val(pos, r) {
+      const a = r[0] + SL.off, b = r[1] + SL.off, v = a * Math.pow(b / a, pos / 1000) - SL.off;
+      const step = v < 200 ? 5 : v < 1000 ? 10 : 50;
+      return clamp(Math.round(v / step) * step, r[0], r[1]);
+    },
+    pos(v, r) { const a = r[0] + SL.off, b = r[1] + SL.off; return Math.round(1000 * Math.log((clamp(v, r[0], r[1]) + SL.off) / a) / Math.log(b / a)); },
+  };
+  const slider = (key, label, val, range, attr) => `<label class="mod-sl"><span>${label}</span><input type="range" min="0" max="1000" step="1" value="${SL.pos(val, range)}" style="--p:${SL.pos(val, range) / 10}%" data-lo="${range[0]}" data-hi="${range[1]}" ${attr}="${key}"><b>${val}%</b></label>`;
+  const slVal = inp => SL.val(+inp.value, [+inp.dataset.lo, +inp.dataset.hi]);
+  // a move's traits: one chip each; trait kinds that only change shots dim on moves that fire none
+  const shotMove = id => { const f = Mods.findMove(id), mv = f && f.m; return !!mv && (mv.kind === 'projectile' || mv.kind === 'rain' || (mv.shot && typeof mv.shot === 'object')); };
+  const perkChips = (mv) => {
+    const shots = shotMove(mv.from), on = mv.perks || [];
+    return Object.entries(Mods.PERKS).map(([id, t]) => `<button type="button" class="me-chip${on.includes(id) ? ' on' : ''}${t.kind === 'shot' && !shots ? ' dim' : ''}" data-perk="${id}" aria-pressed="${on.includes(id)}">${esc(t.name)}</button>`).join('');
+  };
   function openModEditor(src) {
     const kind = src.kind;
     const m = Object.assign(kind === 'element'
-      ? { name: '', desc: '', color: '#7fd6ff', deep: '#2f4fa8', icon: 'arcane', perks: [], moves: [{ from: 'fireball' }, { from: 'flame_dash' }, { from: 'frost_nova' }] }
+      ? { name: '', desc: '', color: '#7fd6ff', deep: '#2f4fa8', icon: 'arcane', moves: [{ from: 'fireball' }, { from: 'flame_dash' }, { from: 'frost_nova' }] }
       : kind === 'enemy' ? { name: '', desc: '', type: 'grunt', el: 'fire', hat: null, hp: 100, dmg: 100, scale: 100, move: 100, rate: 35, traits: [] }
       : { name: '', desc: '', heroHp: 100, foeHp: 100, allDmg: 100, lowGrav: false }, src);
-    if (kind === 'element') { const def = ['fireball', 'flame_dash', 'frost_nova']; m.moves = [0, 1, 2].map(i => Object.assign({ from: def[i], dmg: 100, cd: 100, size: 100, speed: 100, knock: 100, name: '' }, (src.moves || [])[i] || {})); }
+    if (kind === 'element') {
+      const def = ['fireball', 'flame_dash', 'frost_nova'];
+      // traits live on each move; an older mod's single list is copied onto all three
+      m.moves = [0, 1, 2].map(i => { const o = Object.assign({ from: def[i], dmg: 100, cd: 100, size: 100, speed: 100, knock: 100, name: '' }, (src.moves || [])[i] || {}); o.perks = (Array.isArray(o.perks) ? o.perks : Array.isArray(src.perks) ? src.perks : []).slice(); return o; });
+      delete m.perks;
+    }
     const R = Mods.RANGE;
     const opts = (list, cur) => {
       const groups = {};
@@ -1097,9 +1115,10 @@ const UI = (() => {
         <div class="me-row two"><label class="me-field"><span>BASED ON</span><select data-mf="from">${opts(i === 0 ? Mods.mains() : Mods.powers(), mv.from)}</select></label>
           <label class="me-field"><span>RENAME (OPTIONAL)</span><input type="text" data-mf="name" maxlength="18" value="${esc(mv.name || '')}" placeholder="${esc((Mods.findMove(mv.from) || { m: { name: '' } }).m.name)}"></label></div>
         <div class="me-sliders">${MOD_SLIDERS.move.map(([k, l]) => slider(k, l, mv[k], R[k], 'data-ms')).join('')}</div>
-      </fieldset>`).join('')}
-      <div class="me-field"><span>TRAITS · BORROW A GIMMICK · PICK UP TO ${Mods.MAX_PERKS} · <i id="mePn">${(m.perks || []).length}/${Mods.MAX_PERKS}</i></span>
-        <div class="me-traits me-perks">${Object.entries(Mods.PERKS).map(([id, t]) => `<button type="button" class="me-trait${(m.perks || []).includes(id) ? ' on' : ''}" data-perk="${id}"><b>${t.name}<em>${t.from.toUpperCase()}</em></b><small>${t.desc}${t.kind === 'shot' ? ' Shots only.' : ''}</small></button>`).join('')}</div></div>`;
+        <div class="me-field me-mtraits"><span>TRAITS FOR THIS MOVE · BORROW A GIMMICK · <i class="me-pn">${mv.perks.length} PICKED</i></span>
+          <div class="me-chips">${perkChips(mv)}</div>
+          <p class="me-chip-tip">Tap traits to give them to this move. Pick as many as you like.</p></div>
+      </fieldset>`).join('')}`;
     else if (kind === 'enemy') form = `
       <div class="me-row two">
         <label class="me-field"><span>ELEMENT</span><select data-f="el"><option value="none"${m.el === 'none' ? ' selected' : ''}>Brawler (no element)</option>${els.map(e => `<option value="${e.id}"${e.id === m.el ? ' selected' : ''}>${esc(e.name)}${e.mod ? ' (mod)' : ''}</option>`).join('')}</select></label>
@@ -1107,7 +1126,7 @@ const UI = (() => {
       </div>
       <div class="me-field"><span>BODY</span><div class="seg me-seg">${Mods.TYPES.map(t => `<button type="button" data-type="${t}" class="${t === m.type ? 'active' : ''}"><b>${ENEMY_TYPES[t].label.toUpperCase()}</b></button>`).join('')}</div></div>
       <div class="me-sliders">${MOD_SLIDERS.enemy.map(([k, l, rk]) => slider(k, l, m[k], R[rk], 'data-f')).join('')}</div>
-      <div class="me-field"><span>TRAITS & GIMMICKS · PICK UP TO ${Mods.MAX_TRAITS} · <i id="meTn">${(m.traits || []).length}/${Mods.MAX_TRAITS}</i></span>
+      <div class="me-field"><span>TRAITS & GIMMICKS · PICK AS MANY AS YOU LIKE · <i id="meTn">${(m.traits || []).length} PICKED</i></span>
         <div class="me-traits">${Object.entries(Mods.TRAITS).map(([id, t]) => `<button type="button" class="me-trait${(m.traits || []).includes(id) ? ' on' : ''}" data-trait="${id}"><b>${t.name}</b><small>${t.desc}</small></button>`).join('')}</div></div>
       <p class="mm-note">JOINS WAVES is how often it swaps into regular stages while mods are on. In your own maps you place it exactly, wave by wave.</p>`;
     else form = `
@@ -1138,8 +1157,8 @@ const UI = (() => {
         const k = inp.dataset.f;
         if (inp.classList.contains('toggle')) inp.onclick = () => { m[k] = !m[k]; inp.classList.toggle('on', m[k]); Sfx.click(); check(); };
         else inp.oninput = () => {
-          m[k] = inp.type === 'range' ? +inp.value : inp.tagName === 'SELECT' && k === 'hat' ? (inp.value || null) : inp.value;
-          if (inp.type === 'range') inp.nextElementSibling.textContent = inp.value + '%';
+          m[k] = inp.type === 'range' ? slVal(inp) : inp.tagName === 'SELECT' && k === 'hat' ? (inp.value || null) : inp.value;
+          if (inp.type === 'range') inp.nextElementSibling.textContent = m[k] + '%';
           check();
         };
       });
@@ -1148,25 +1167,32 @@ const UI = (() => {
       sh.querySelectorAll('[data-trait]').forEach(b => b.onclick = () => {
         const t = b.dataset.trait, L = m.traits = m.traits || [];
         if (L.includes(t)) L.splice(L.indexOf(t), 1);
-        else if (L.length >= Mods.MAX_TRAITS) { Sfx.denied(); toast(`UP TO ${Mods.MAX_TRAITS} TRAITS`); return; }
         else L.push(t);
-        b.classList.toggle('on', L.includes(t)); sh.querySelector('#meTn').textContent = `${L.length}/${Mods.MAX_TRAITS}`; Sfx.click(); check();
-      });
-      sh.querySelectorAll('[data-perk]').forEach(b => b.onclick = () => {
-        const t = b.dataset.perk, L = m.perks = m.perks || [];
-        if (L.includes(t)) L.splice(L.indexOf(t), 1);
-        else if (L.length >= Mods.MAX_PERKS) { Sfx.denied(); toast(`UP TO ${Mods.MAX_PERKS} TRAITS`); return; }
-        else L.push(t);
-        b.classList.toggle('on', L.includes(t)); sh.querySelector('#mePn').textContent = `${L.length}/${Mods.MAX_PERKS}`; Sfx.click(); check();
+        b.classList.toggle('on', L.includes(t)); sh.querySelector('#meTn').textContent = `${L.length} PICKED`; Sfx.click(); check();
       });
       sh.querySelectorAll('.me-move').forEach(fs => {
         const mv = m.moves[+fs.dataset.mi];
         fs.querySelectorAll('[data-mf]').forEach(inp => inp.oninput = () => {
           mv[inp.dataset.mf] = inp.value;
-          if (inp.dataset.mf === 'from') fs.querySelector('[data-mf="name"]').placeholder = (Mods.findMove(inp.value) || { m: { name: '' } }).m.name;
+          if (inp.dataset.mf === 'from') {
+            fs.querySelector('[data-mf="name"]').placeholder = (Mods.findMove(inp.value) || { m: { name: '' } }).m.name;
+            const shots = shotMove(inp.value);
+            fs.querySelectorAll('[data-perk]').forEach(b => b.classList.toggle('dim', Mods.PERKS[b.dataset.perk].kind === 'shot' && !shots));
+          }
           check();
         });
-        fs.querySelectorAll('[data-ms]').forEach(inp => inp.oninput = () => { mv[inp.dataset.ms] = +inp.value; inp.nextElementSibling.textContent = inp.value + '%'; });
+        fs.querySelectorAll('[data-ms]').forEach(inp => inp.oninput = () => { mv[inp.dataset.ms] = slVal(inp); inp.nextElementSibling.textContent = mv[inp.dataset.ms] + '%'; });
+        // this move's own traits
+        const tip = fs.querySelector('.me-chip-tip'), cnt = fs.querySelector('.me-pn');
+        fs.querySelectorAll('[data-perk]').forEach(b => b.onclick = () => {
+          const t = b.dataset.perk, P = Mods.PERKS[t], L = mv.perks = mv.perks || [];
+          if (L.includes(t)) L.splice(L.indexOf(t), 1); else L.push(t);
+          const on = L.includes(t);
+          b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+          cnt.textContent = `${L.length} PICKED`;
+          tip.innerHTML = `<b>${esc(P.name)}</b> <em>FROM ${esc(P.from.toUpperCase())}</em> ${esc(P.desc)}${P.kind === 'shot' ? (b.classList.contains('dim') ? ' Only works on moves that fire shots, so it does nothing on this one.' : ' Shots only.') : ''}`;
+          Sfx.click(); check();
+        });
       });
       check();
       saveBtn.onclick = () => {
@@ -1224,7 +1250,6 @@ const UI = (() => {
       // stacked layout: bring the details into view
       if (getComputedStyle($('codex').querySelector('.codex')).gridTemplateColumns.split(' ').length < 2) $('codexDetail').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
-    $('codexCount').textContent = Save.unlockedElements().length + '/' + ELEMENTS.length;
   }
   // Locked element: watch one ad to try it for the next stage, Arena match or Endless run.
   // One trial at a time and a few a day; the button is simply absent otherwise (or with an ad blocker).
@@ -1741,7 +1766,7 @@ const UI = (() => {
   }
 
   /* -------------------------------------------------------------- forge */
-  function openForge() { show('forge'); renderForge(); nudgeScroll($('forge'), 'y'); }
+  function openForge() { show('forge'); renderForge(); }
   function renderForge() {
     const grid = $('forgeGrid');
     grid.innerHTML = '';
@@ -1781,73 +1806,10 @@ const UI = (() => {
     Drop.enhance(s);
     m.classList.remove('hidden');
     if (keep) s.scrollTop = top;
-    else { s.scrollTop = 0; s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; if (!/\b(streak)\b/.test(cls)) nudgeScroll(s, 'y'); }
+    else { s.scrollTop = 0; s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; }
     onOpen && onOpen(s);
   }
 
-  // touch screens: a scrollable menu left untouched for a moment shows a small scroll nudge and a hint
-  const nudges = new Map();
-  // Touch screens: a list that runs past the bottom of the screen shows a "N MORE BELOW" button pinned
-  // to its bottom edge (and a fade), so it's plain there's more to see. A tap scrolls down; the button
-  // goes once the end is in view. countSel counts the items still out of sight.
-  let cueNow = null, cueResize = false;
-  function moreCue(el, countSel) {
-    if (!el) return;
-    let cue = el.querySelector(':scope > .more-cue');
-    if (!cue) {
-      cue = document.createElement('button');
-      cue.type = 'button';
-      cue.className = 'more-cue hidden';
-      cue.innerHTML = '<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-      cue.onclick = () => { Sfx.click(); el.scrollBy({ top: Math.max(120, el.clientHeight * 0.75), behavior: 'smooth' }); };
-      el.appendChild(cue);
-    }
-    const update = () => {
-      const left = el.scrollHeight - el.scrollTop - el.clientHeight;
-      const show = document.body.classList.contains('touch') && left > 24;
-      el.classList.toggle('has-more', show);
-      cue.classList.toggle('hidden', !show);
-      if (!show) return;
-      const bottom = el.getBoundingClientRect().bottom - 8;
-      const n = countSel ? [...el.querySelectorAll(countSel)].filter(x => x.getBoundingClientRect().top > bottom - 30).length : 0;
-      cue.querySelector('span').textContent = n > 0 ? `${n} MORE BELOW` : 'MORE BELOW';
-    };
-    if (!el._cue) {
-      el._cue = true;
-      el.addEventListener('scroll', () => { cancelAnimationFrame(el._cueRaf); el._cueRaf = requestAnimationFrame(update); }, { passive: true });
-    }
-    cueNow = update;
-    if (!cueResize) { cueResize = true; window.addEventListener('resize', () => requestAnimationFrame(() => cueNow && cueNow())); }
-    requestAnimationFrame(update);
-    setTimeout(update, 400);   // after fonts and icons settle
-  }
-
-  function nudgeScroll(el, axis) {
-    if (!document.body.classList.contains('touch') || !el) return;
-    clearTimeout(nudges.get(el));
-    const hint = el.querySelector(':scope > .scroll-hint'); if (hint) hint.remove();
-    let touched = false;
-    const stop = () => { touched = true; clearTimeout(nudges.get(el)); const h = el.querySelector(':scope > .scroll-hint'); if (h) h.classList.add('gone'); };
-    el.addEventListener('scroll', stop, { once: true, passive: true });
-    el.addEventListener('pointerdown', stop, { once: true, passive: true });
-    nudges.set(el, setTimeout(() => {
-      const more = axis === 'y' ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth;
-      if (touched || more < 24 || el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return;
-      el.removeEventListener('scroll', stop);
-      const d = Math.min(70, more);
-      el.scrollTo(axis === 'y' ? { top: d, behavior: 'smooth' } : { left: d, behavior: 'smooth' });
-      setTimeout(() => el.scrollTo(axis === 'y' ? { top: 0, behavior: 'smooth' } : { left: 0, behavior: 'smooth' }), 520);
-      if (axis === 'y') {
-        const h = document.createElement('div');
-        h.className = 'scroll-hint';
-        h.innerHTML = '<span>SCROLL FOR MORE</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-        el.appendChild(h);
-        setTimeout(() => el.addEventListener('scroll', () => h.classList.add('gone'), { once: true, passive: true }), 1100);
-        setTimeout(() => h.classList.add('gone'), 5000);
-        new MutationObserver((_, ob) => { if (h.classList.contains('gone')) { ob.disconnect(); setTimeout(() => h.remove(), 380); } }).observe(h, { attributes: true, attributeFilter: ['class'] });
-      }
-    }, 2600));
-  }
   function closeModal() { Drop.close(); $('modal').classList.add('hidden'); }
   const modalOpen = () => !$('modal').classList.contains('hidden');
 
@@ -2485,7 +2447,7 @@ const UI = (() => {
     });
     $('btnPause').addEventListener('pointerdown', e => { e.stopPropagation(); Sfx.click(); openPause(); });
     $('modal').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnRotateOk').onclick = () => { Sfx.click(); $('rotate').classList.add('hidden'); rotateDismissed = true; };
+    $('btnRotateOk').onclick = () => { Sfx.click(); $('rotate').classList.add('hidden'); };
     $('rotate').onclick = e => { if (e.target === $('rotate')) $('btnRotateOk').click(); };
     bindTouch();
 
@@ -2658,22 +2620,26 @@ const UI = (() => {
   }
 
   // Portrait phones get their own layout (body.portrait). Landscape still gives the widest view of the
-  // arena, so the first time a session is in portrait a small card suggests turning sideways. It never
-  // blocks play, and it appears at most once per session.
+  // arena, so every time the phone comes into portrait (on load, and each time it's turned back from
+  // sideways) a small card suggests turning sideways. It never blocks play: PLAY IN PORTRAIT closes it
+  // until the next time the phone goes sideways and back.
+  let rotateArmed = true;
   function checkRotate() {
     const portrait = window.innerHeight > window.innerWidth * 1.1 && document.body.classList.contains('touch');
     const was = document.body.classList.contains('portrait');
     document.body.classList.toggle('portrait', portrait);
     if (was !== portrait) { Game.resize(); homeShift(); }
-    let seen = rotateDismissed;
-    try { seen = seen || sessionStorage.getItem('er_rotate_hint') === '1'; } catch (e) {}
-    const show = portrait && !seen;
-    if (show && $('rotate').classList.contains('hidden')) {
-      rotateDismissed = true;
-      try { sessionStorage.setItem('er_rotate_hint', '1'); } catch (e) {}
+    // the phone's real orientation where the browser reports it, so the on-screen keyboard
+    // (which shortens the window) doesn't count as turning the phone
+    const t = screen.orientation && screen.orientation.type;
+    const sideways = t ? t.indexOf('landscape') === 0 : !portrait;
+    if (!portrait) {
+      if (sideways || !t) rotateArmed = true;
+      $('rotate').classList.add('hidden');
+    } else if (rotateArmed && !(t && sideways)) {
+      rotateArmed = false;
+      $('rotate').classList.remove('hidden');
     }
-    if (!portrait) $('rotate').classList.add('hidden');
-    else if (show) $('rotate').classList.remove('hidden');
   }
 
   return {

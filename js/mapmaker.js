@@ -416,7 +416,7 @@ const MapMaker = (() => {
 
   /* ------------------------------------------------------------- side panel */
   const field = (label, html) => `<label class="me-field"><span>${label}</span>${html}</label>`;
-  const range = (key, label, val, min, max, step, unit = '') => `<label class="mod-sl"><span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${val}" data-k="${key}"><b>${val}${unit}</b></label>`;
+  const range = (key, label, val, min, max, step, unit = '') => `<label class="mod-sl"><span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${val}" data-k="${key}" style="--p:${((val - min) / (max - min || 1) * 100).toFixed(1)}%"><b>${val}${unit}</b></label>`;
   const segs = (key, opts, cur) => `<div class="seg me-seg">${opts.map(([v, l]) => `<button type="button" data-seg="${key}" data-v="${v}" class="${String(v) === String(cur) ? 'active' : ''}"><b>${l}</b></button>`).join('')}</div>`;
   function thumb(kind, id) {
     const c = document.createElement('canvas'); c.width = 96; c.height = 96;
