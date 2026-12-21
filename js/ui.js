@@ -662,7 +662,7 @@ const UI = (() => {
   }
   function tileHtml(e, { on = false, slot = 0 } = {}) {
     const open = Save.elementOpen(e.id);
-    const cost = open ? '' : e.event
+    const cost = open ? '' : e.quest ? `<i class="et-cost ev">${ic('gift')}QUEST</i>` : e.event
       ? `<i class="et-cost ev">${ic('token')}${e.tokenPrice}</i>`
       : `<i class="et-cost">${ic('gem', 'gem')}${fmt(e.price)}</i>`;
     return `<button type="button" class="et${on ? ' on' : ''}${open ? '' : ' locked'}${e.event ? ' event' : ''}" data-el="${e.id}" style="--c:${e.color}" title="${e.name}" aria-label="${e.name}${open ? '' : ', locked'}${slot ? ', equipped in slot ' + slot : ''}">
@@ -957,10 +957,23 @@ const UI = (() => {
         <li>${ic('map')}<b>Map maker</b><small>Islands, scenery, gadgets, spawn points and your own waves</small></li>
         <li>${ic('user')}<b>Community</b><small>Featured mods and share codes</small></li>
       </ul>
-      <button class="btn primary ml-buy" id="modsBuy"><b>UNLOCK</b><span>${ic('gem')}${fmt(cost)}</span></button>
+      <div class="ml-ways">
+        <button class="btn primary ml-buy" id="modsBuy"><b>UNLOCK</b><span>${ic('gem')}${fmt(cost)}</span></button>
+        ${Platform.rewardedAvailable ? `<span class="ml-or">OR</span><button class="btn ml-ad" id="modsAd">${ic('video')}<b>WATCH ADS</b><span class="ml-pips">${[0, 1, 2, 3, 4].map(i => `<i class="${i < (Save.data.modAds || 0) ? 'on' : ''}"></i>`).join('')}</span><small>${Save.data.modAds || 0}/5</small></button>` : ''}
+      </div>
       <p class="fine">Modded play never earns gems, stars, quest progress or trophies.</p>
     </div>`;
     Icons.hydrate(pane);
+    const adB = $('modsAd');
+    if (adB) adB.onclick = () => {
+      Sfx.click(); adB.disabled = true;
+      Platform.rewarded(ok => {
+        if (!ok) { adB.disabled = false; toast('AD UNAVAILABLE'); return; }
+        Save.data.modAds = (Save.data.modAds || 0) + 1;
+        if (Save.data.modAds >= 5) { Save.data.modsUnlocked = true; Save.save(); Sfx.unlock(); toast('MODS UNLOCKED!'); refreshHome(); renderMods(); return; }
+        Save.save(); Sfx.pickup(); toast(`${5 - Save.data.modAds} MORE AD${Save.data.modAds === 4 ? '' : 'S'} TO UNLOCK MODS`); renderMods();
+      });
+    };
     $('modsBuy').onclick = () => {
       Sfx.click();
       const short = cost - have;
@@ -1268,7 +1281,8 @@ const UI = (() => {
     let unlock = '';
     if (!open && e.event) {
       const ev = Meta.elementEvent(e.id);
-      unlock = `<div class="buy-row ev" style="--ec:${ev ? ev.color : e.color}">${ic('token')}<p>${!ev ? 'Exclusive to an event.'
+      unlock = ev && ev.santa ? `<div class="buy-row ev" style="--ec:${ev.color}">${ic('gift')}<p>${ev.live ? `Unlock Santa by finishing the <b>Santa's Sleigh</b> quest in Winterfest. It ends in <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b>.` : ev.upcoming ? `Unlock Santa with the <b>Santa's Sleigh</b> Winterfest quest, from 24 December (starts in <b data-until="${ev.start}">${Meta.fmtLeft(ev.start - Date.now())}</b>).` : "The <b>Santa's Sleigh</b> quest has ended. It returns next Christmas."}</p>${Meta.winterLive() ? '<button class="btn primary" id="goEvent"><b>GO TO WINTERFEST</b></button>' : ''}</div>`
+      : `<div class="buy-row ev" style="--ec:${ev ? ev.color : e.color}">${ic('token')}<p>${!ev ? 'Exclusive to an event.'
         : ev.live ? `Exclusive to the <b>${ev.name}</b> event, live for <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b>. Earn tokens from event quests and Arena matches.`
         : ev.upcoming ? `Exclusive to the <b>${ev.name}</b> event, which starts in <b data-until="${ev.start}">${Meta.fmtLeft(ev.start - Date.now())}</b>.`
         : `Exclusive to the <b>${ev.name}</b> event, which has ended.`}</p>${ev && ev.live ? '<button class="btn primary" id="goEvent"><b>GO TO EVENT</b></button>' : ''}</div>`;
@@ -1445,6 +1459,18 @@ const UI = (() => {
     </div>`;
   }
 
+  // Santa's Sleigh: the 24-31 December special quest that unlocks the Santa element
+  function santaCard() {
+    const st = Meta.santaState();
+    const head = `<div class="santa-top"><span class="santa-em">${elementIcon('santa')}</span><div><small>${st.owned ? 'UNLOCKED' : st.live ? `SPECIAL QUEST · ENDS IN <b data-until="${st.end}">${Meta.fmtLeft(st.end - Date.now())}</b>` : st.upcoming ? `SPECIAL QUEST · STARTS IN <b data-until="${st.start}">${Meta.fmtLeft(st.start - Date.now())}</b>` : 'SPECIAL QUEST · ENDED'}</small><h4>SANTA'S SLEIGH</h4></div></div>`;
+    let body;
+    if (st.owned) body = `<p class="santa-p">${ic('check')}Santa is yours to keep. Equip him in your loadout!</p><button class="btn primary" id="santaEquip"><b>VIEW SANTA</b></button>`;
+    else if (!st.live) body = `<p class="santa-p">${st.upcoming ? 'From 24 December, finish three quick tasks to unlock <b>Santa</b>, an exclusive element with exploding presents, a sleigh ride and a gift avalanche.' : 'Santa\'s Sleigh returns next Christmas.'}</p>`;
+    else body = `<p class="santa-p">Finish all three to unlock <b>Santa</b> for good: exploding presents, a sleigh ride and a gift avalanche.</p>
+      <div class="santa-steps">${st.steps.map(x => `<div class="santa-step${x.prog >= x.n ? ' done' : ''}"><span>${x.prog >= x.n ? ic('check') : ''}</span><b>${x.text}</b><i style="--p:${x.prog / x.n}"></i><small>${x.prog}/${x.n}</small></div>`).join('')}</div>
+      <button class="btn${st.done ? ' primary' : ''}" id="santaClaim"${st.done ? '' : ' disabled'}><b>${st.done ? 'UNLOCK SANTA' : 'FINISH ALL 3 TO UNLOCK'}</b></button>`;
+    return `<div class="card panel ol wfh-panel santa-card${st.owned ? ' owned' : ''}"><span class="santa-snow"></span>${head}${body}</div>`;
+  }
   function winterTab(st) {
     const ev = st.ev, ch = st.chapter, doneN = st.quests.filter(q => q.claimed).length;
     const snow = n => `<span class="tok-rw">${ic('snow')}<b>${n}</b></span>`;
@@ -1476,6 +1502,7 @@ const UI = (() => {
         </div>
       </div>
       <div class="hub-col">
+        ${santaCard()}
         <div class="card panel ol wfh-panel">
           <div class="panel-head"><h4>${ic('scroll')}DAILY QUESTS</h4><small>NEW IN ${until(st.refresh)}</small></div>
           <div class="quest-list" data-part="evq">${st.quests.map(q => questRow(q, snow(q.tokens), `data-evq="${q.i}"`)).join('')}</div>
@@ -1621,6 +1648,8 @@ const UI = (() => {
       if (Meta.buyEventCosmetic(kind, id)) { Sfx.unlock(); Cosmetics.equip(kind, id); toast(`PURCHASED ${(kind === 'hat' ? HAT_BY_ID[id] : COLOUR_BY_ID[id]).name.toUpperCase()}`); renderHub(); }
       else { Sfx.denied(); toast('NOT ENOUGH SNOWFLAKES'); }
     });
+    on('#santaClaim', () => { if (Meta.claimSanta()) { Sfx.unlock(); toast('HO HO HO! SANTA IS YOURS'); renderHub(); } else Sfx.denied(); });
+    on('#santaEquip', () => { Sfx.click(); codexSel = 'santa'; openCodex(); });
     on('#evCache', () => { if (Meta.buyCache()) { Sfx.pickup(); toast('GEM CACHE OPENED'); softRefreshHub(); } else { Sfx.denied(); toast('NOT ENOUGH TOKENS'); } });
     on('#evBuy', () => {
       const st = Meta.eventState(); if (!st) return;

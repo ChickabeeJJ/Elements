@@ -268,3 +268,26 @@ const MODFX = (() => {
 
   return { draw, emit, impact, has: st => !!draw[st] };
 })();
+
+/* Santa (Winterfest special quest element): gift-box projectiles that burst into wrapping and snow. */
+(() => {
+  const WRAP = ['#e2394b', '#2fa35a', '#2f7fe0', '#e2394b'];
+  MODFX.draw.present = (c, p, t) => {
+    const s = p.r * 1.7, col = p.wrap || (p.wrap = WRAP[Math.floor(Math.random() * WRAP.length)]);
+    c.rotate(Math.sin(t * 9 + p.r) * 0.5 + (p.vx || 0) * 0.0008 * t * 6);
+    c.fillStyle = 'rgba(0,0,0,0.22)'; c.fillRect(-s / 2 + 2, -s / 2 + 3, s, s);
+    c.fillStyle = col; c.fillRect(-s / 2, -s / 2, s, s);
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(-s / 2, -s / 2, s, s * 0.28);
+    c.fillStyle = '#ffd34d'; c.fillRect(-s * 0.09, -s / 2, s * 0.18, s); c.fillRect(-s / 2, -s * 0.09, s, s * 0.18);
+    c.beginPath(); c.ellipse(-s * 0.18, -s / 2 - 2, s * 0.2, s * 0.13, -0.5, 0, Math.PI * 2); c.ellipse(s * 0.18, -s / 2 - 2, s * 0.2, s * 0.13, 0.5, 0, Math.PI * 2); c.fill();
+  };
+  MODFX.emit.present = (p, fx, r) => {
+    if (r < 0.45) fx.add({ x: p.x + rand(-6, 6), y: p.y + rand(-6, 6), vx: rand(-30, 30), vy: rand(-10, 40), color: '#ffffff', size: rand(2, 3.5), life: 0.5, add: false });
+    if (r < 0.12) fx.add({ kind: 'star', x: p.x, y: p.y, vx: rand(-30, 30), vy: rand(-30, 30), color: '#ffd34d', size: 3, vr: 5, life: 0.35, add: true });
+  };
+  MODFX.impact.present = (p, x, y, fx) => {
+    fx.burst(x, y, '#ffffff', 14, 280, { add: false });
+    fx.burst(x, y, p.wrap || '#e2394b', 10, 260, { kind: 'chunk', g: 900, add: false, size: 4 });
+    fx.burst(x, y, '#ffd34d', 6, 220, { kind: 'star' });
+  };
+})();

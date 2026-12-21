@@ -491,6 +491,23 @@ const ELEMENTS = [
   },
 ];
 
+/* Santa: unlocked by the Winterfest "Santa's Sleigh" special quest (24-31 December, js/meta.js). */
+ELEMENTS.push({
+  id: 'santa', name: 'Santa', color: '#ff4d5e', deep: '#f4f7ff', price: 0, event: 'santa', tokenPrice: 1200, quest: true,
+  blurb: 'Ho ho ho! Presents that burst on impact, an unstoppable sleigh ride and an avalanche of gifts from the sky. Winterfest Special Quest Exclusive.',
+  moves: [
+    { slot: 'main', id: 'present_toss', name: 'Present Toss', type: 'ranged', icon: 'gift', kind: 'projectile', pose: 'cast',
+      desc: 'Lob two wrapped presents. They pop open on impact in a burst of snow and wrapping.', cd: 0.4, windup: 0.05, active: 0.05, recover: 0.12,
+      count: 2, spread: 0.1, speed: 1060, grav: 700, radius: 12, dmg: 9, knock: 330, lift: 0.32, life: 1.5, explode: { r: 64, dmg: 4, knock: 220 }, style: 'present' },
+    { slot: 'p1', id: 'sleigh_ride', name: 'Sleigh Ride', type: 'power', icon: 'sleigh', kind: 'dash', pose: 'dash',
+      desc: 'Dash across the arena on a runaway sleigh. Nothing can stop it, and everyone in its path goes flying.', cd: 4, windup: 0.03, active: 0.3, recover: 0.1,
+      speed: 1700, dmg: 18, knock: 640, lift: 0.6, invuln: true },
+    { slot: 'p2', id: 'gift_avalanche', name: 'Gift Avalanche', type: 'power', icon: 'giftstorm', kind: 'rain', pose: 'raise',
+      desc: 'Presents rain from the sky around your aim, bursting and chilling everything they land on.', cd: 8.5, windup: 0.2, active: 0.1, recover: 0.2,
+      n: 24, spread: 260, speed: 420, grav: 1250, radius: 11, dmg: 6, knock: 210, lift: 0.2, life: 2.2, chill: 0.8, explode: { r: 54, dmg: 3, knock: 160 }, style: 'present' },
+  ],
+});
+
 /* Event-exclusive elements: earned with event tokens while their event is live
    (see EVENTS in js/meta.js). They are only obtainable during their event. */
 ELEMENTS.push({
@@ -658,6 +675,9 @@ function elementOf(id) { return ELEMENT_BY_ID[id] || NEUTRAL; }
 
 /* 24x24 element emblems. currentColor so they tint with CSS. */
 const ICON_PATHS = {
+  santa: '<path d="M3 17c2-7 6-12 13-12 2 0 3.2 1.4 3 3-.2 1.6-1.6 2.6-3 2.4l1 6.6z" fill="currentColor"/><circle cx="18.6" cy="8.2" r="2.6" fill="#fff"/><rect x="2" y="16.5" width="16.5" height="4.5" rx="2.2" fill="#fff"/>',
+  sleigh: '<path d="M3 8h4l2 5h9l2-4h2l-2 7H8z" fill="currentColor"/><path d="M4 19h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M8 16.5v2.5M17 16.5v2.5" stroke="currentColor" stroke-width="1.6"/>',
+  giftstorm: '<rect x="3" y="12" width="8" height="8" rx="1" fill="currentColor"/><rect x="13" y="4" width="8" height="8" rx="1" fill="currentColor" opacity=".75"/><path d="M7 12v8M3 16h8M17 4v8M13 8h8" stroke="rgba(0,0,0,.35)" stroke-width="1.4"/><path d="M15 15l-2 4M19 15l-1 3M6 4 5 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
   wind: '<path d="M3 8.5h10.5a3 3 0 1 0-3-3M3 12.5h14.5a3 3 0 1 1-3 3M3 16.5h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
   fire: '<path d="M12.6 2.2c.7 3.6 5.4 5.9 5.4 11.3a6 6 0 0 1-12 0c0-3.2 1.9-4.7 2.6-7.4 1.6 1.2 2.4 3 2.3 5 1.6-1.5 2.3-4.9 1.7-8.9z" fill="currentColor"/>',
   water: '<path d="M12 2.6C9.2 7 6 10.4 6 14.3a6 6 0 0 0 12 0c0-3.9-3.2-7.3-6-11.7z" fill="currentColor"/><path d="M9.3 14.5a2.8 2.8 0 0 0 2.4 2.8" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6" stroke-linecap="round"/>',

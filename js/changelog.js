@@ -5,6 +5,11 @@
    NEW dot on the button (Save.data.seenLog holds the last version viewed).
    ========================================================================= */
 const CHANGELOG = [
+  { v: '3.1', date: '2026-12-21', title: "Santa's Sleigh", tag: 'event', items: [
+    'New Winterfest special quest, <b>Santa\'s Sleigh</b>, live 24-31 December: clear 3 Winterfest stages, ring out 20 foes and defeat 50 foes to unlock the exclusive <b>Santa</b> element for good.',
+    'Santa throws exploding presents, rides a sleigh nothing can stop, and calls down a Gift Avalanche that chills everything it lands on.',
+    'Mods can now also be unlocked by watching 5 ads.',
+  ] },
   { v: '3.0', date: '2026-12-16', title: 'Make It Yours', tag: 'mods', major: true, groups: [
     { h: 'Mods', items: [
       'New <b>Mods</b> tab in the Shop. Build your own elements (colours, emblem and three moves you can retune), custom enemies that join the waves, and rule sets like low gravity or glass cannons.',

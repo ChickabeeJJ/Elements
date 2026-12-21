@@ -304,6 +304,7 @@ const Meta = (() => {
   function elementEvent(id) {
     const e = ELEMENT_BY_ID[id];
     if (!e || !e.event) return null;
+    if (id === 'santa') { const st = santaState(); return { name: "Santa's Sleigh", color: '#ff4d5e', start: st.start, end: st.end, live: st.live, upcoming: st.upcoming, santa: true }; }
     const now = Date.now();
     const evs = EVENTS.filter(x => x.element === id);
     const ev = evs.find(x => now >= x.start && now < x.end) || evs.filter(x => x.start > now).sort((a, b) => a.start - b.start)[0] || evs[evs.length - 1];
@@ -320,6 +321,7 @@ const Meta = (() => {
       q.prog = Math.min(q.n, p && p.max ? Math.max(q.prog, n) : q.prog + n);
       if (q.prog >= q.n) notify('QUEST COMPLETE · ' + questText(q).toUpperCase());
     }
+    santaTrack(type, n);
     const ev = syncEvent();
     if (!ev) return;
     for (const q of syncEventDaily()) {
@@ -397,9 +399,47 @@ const Meta = (() => {
     return dd > 0 ? `${dd}D ${h}H` : h > 0 ? `${h}H ${mm}M` : `${Math.max(1, mm)}M`;
   }
 
+  /* -------------------------------------------- Santa's Sleigh: Winterfest special quest (24-31 Dec, UTC)
+     Three easy steps unlock the Santa element for good. Progress starts fresh each year. */
+  const SANTA_STEPS = [
+    { type: 'evStages', n: 3, text: 'Clear 3 Winterfest stages' },
+    { type: 'ringouts', n: 20, text: 'Ring out 20 foes' },
+    { type: 'kills', n: 50, text: 'Defeat 50 foes' },
+  ];
+  function santaWindow(now = Date.now()) {
+    const y = new Date(now).getUTCFullYear();
+    return { start: Date.UTC(y, 11, 24), end: Date.UTC(y + 1, 0, 1), year: y };
+  }
+  function santaData() {
+    const w = santaWindow(), d = Save.data.santa && Save.data.santa.y === w.year ? Save.data.santa : (Save.data.santa = { y: w.year, prog: [0, 0, 0] });
+    return d;
+  }
+  function santaState() {
+    const now = Date.now(), w = santaWindow(now), d = santaData();
+    const owned = (Save.data.owned || []).includes('santa');
+    const steps = SANTA_STEPS.map((st, i) => ({ text: st.text, n: st.n, prog: Math.min(st.n, d.prog[i] || 0) }));
+    return { live: now >= w.start && now < w.end, upcoming: now < w.start, start: w.start, end: w.end, owned, steps, done: steps.every(x => x.prog >= x.n) };
+  }
+  function santaTrack(type, n) {
+    const st = santaState();
+    if (!st.live || st.owned) return;
+    const d = santaData();
+    SANTA_STEPS.forEach((step, i) => {
+      if (step.type !== type || (d.prog[i] || 0) >= step.n) return;
+      d.prog[i] = Math.min(step.n, (d.prog[i] || 0) + n);
+      if (d.prog[i] >= step.n) notify("SANTA'S SLEIGH · " + step.text.toUpperCase() + ' DONE');
+    });
+  }
+  function claimSanta() {
+    const st = santaState();
+    if (!st.live || st.owned || !st.done) return false;
+    Save.data.owned = (Save.data.owned || []).concat('santa'); Save.save();
+    return true;
+  }
+
   return {
     TIERS, EVENTS, tierOf, makeRival, findMatch, recordDuel, seasonOf, syncSeason, takeSeasonSummary,
-    track, claimDaily, claimBonus, dailyState, rerollDaily, takeStreak, streakState, eventState, claimEvent, buyEventElement, buyEventCosmetic, buyCache, elementEvent, liveEvent,
+    track, claimDaily, claimBonus, dailyState, rerollDaily, takeStreak, streakState, eventState, claimEvent, buyEventElement, buyEventCosmetic, buyCache, elementEvent, liveEvent, santaState, claimSanta,
     winterLive: () => { const e = liveEvent(); return !!(e && e.kind === 'winterfest'); },
     claimable, fmtLeft, onNotify: cb => listeners.push(cb), questText,
   };

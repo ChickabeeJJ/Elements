@@ -3174,3 +3174,36 @@ body:not(.portrait) #codex .bar > .pill { justify-self: end; }
 .me-chip-tip { margin: 0; min-height: 1.3em; font-size: 11.5px; line-height: 1.35; color: var(--muted); }
 .me-chip-tip b { color: var(--text); font-weight: 800; }
 .me-chip-tip em { font-style: normal; font-weight: 800; font-size: 10px; letter-spacing: 0.08em; color: var(--acc); margin-right: 2px; }
+
+/* Mods unlock: gems or 5 ads, side by side */
+.ml-ways { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.ml-or { font-size: 11px; font-weight: 900; letter-spacing: 0.14em; color: var(--muted); }
+.ml-ad { min-width: 220px; gap: 10px; flex-direction: row; white-space: nowrap; }
+.ml-ad .ic { width: 18px; height: 18px; }
+.ml-ad small { font-weight: 900; font-size: 12px; color: var(--muted); }
+.ml-pips { display: inline-flex; gap: 3px; }
+.ml-pips i { width: 8px; height: 8px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); }
+.ml-pips i.on { background: var(--acc); box-shadow: 0 0 6px var(--acc); }
+
+/* ---------------------------------------------------- Winterfest: Santa's Sleigh special quest */
+.santa-card { --olc: rgba(255, 120, 135, 0.7); display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: linear-gradient(125deg, rgba(226, 57, 75, 0.26), rgba(226, 57, 75, 0.06) 55%, rgba(127, 224, 255, 0.08)); }
+.santa-snow { position: absolute; inset: 0; pointer-events: none; clip-path: inherit; background: radial-gradient(circle at 12% 20%, rgba(255,255,255,.5) 0 1px, transparent 2px), radial-gradient(circle at 70% 30%, rgba(255,255,255,.4) 0 1px, transparent 2px), radial-gradient(circle at 40% 80%, rgba(255,255,255,.35) 0 1px, transparent 2px), radial-gradient(circle at 88% 70%, rgba(255,255,255,.45) 0 1px, transparent 2px); background-size: 120px 90px; animation: santa-snow 6s linear infinite; opacity: .7; }
+@keyframes santa-snow { to { background-position: 0 90px, 0 90px, 0 90px, 0 90px; } }
+.santa-top { position: relative; display: flex; align-items: center; gap: 10px; }
+.santa-em { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: #ff4d5e; background: #fff; box-shadow: 0 6px 18px rgba(255, 77, 94, 0.35); }
+.santa-em svg { width: 26px; height: 26px; }
+.santa-top small { display: block; font-size: 10px; font-weight: 800; letter-spacing: 0.12em; color: #ffb3bb; }
+.santa-top h4 { margin: 1px 0 0; font-weight: 900; font-size: 17px; letter-spacing: 0.08em; }
+.santa-p { position: relative; margin: 0; font-size: 12.5px; line-height: 1.4; color: #dfe3ee; }
+.santa-p .ic { width: 14px; height: 14px; color: var(--green); vertical-align: -2px; margin-right: 4px; }
+.santa-steps { position: relative; display: flex; flex-direction: column; gap: 5px; }
+.santa-step { position: relative; display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 8px; padding: 6px 9px 9px; border-radius: 5px; background: rgba(0, 0, 0, 0.25); }
+.santa-step > span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.3); }
+.santa-step.done > span { background: var(--green); box-shadow: none; color: #0d1a10; }
+.santa-step > span .ic { width: 12px; height: 12px; }
+.santa-step b { font-size: 12.5px; font-weight: 700; }
+.santa-step small { font-size: 11px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.santa-step i { position: absolute; left: 9px; right: 9px; bottom: 3px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
+.santa-step i::after { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p)); background: linear-gradient(90deg, #ff4d5e, #ffd34d); }
+.santa-step.done i::after { background: var(--green); }
+.santa-card .btn { position: relative; z-index: 1; }
