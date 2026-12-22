@@ -5,7 +5,7 @@
    ========================================================================= */
 
 class FX {
-  constructor() { this.p = []; this.texts = []; this.arcs = []; this.tint = null; }
+  constructor() { this.p = []; this.texts = []; this.arcs = []; this.tint = null; this.thin = 0; }
 
   clear() { this.p.length = 0; this.texts.length = 0; this.arcs.length = 0; }
 
@@ -15,6 +15,7 @@ class FX {
     // a custom element's own colour washes over the particles its moves throw out (set by the game while they run)
     if (this.tint && typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color)) p.color = mixHex(p.color, this.tint, 0.6);
     p.max = p.life;
+    if (this.thin && p.kind !== 'ring' && Math.random() < this.thin) return p;   // busy scenes keep only some of the particles
     this.p.push(p);
     return p;
   }
@@ -50,6 +51,7 @@ class FX {
   }
 
   text(x, y, str, color = '#fff', size = 26, opts = {}) {
+    if (this.thin && this.texts.length > 16) return;
     this.texts.push(Object.assign({ x, y, str, color, size, life: 1, max: 1, vy: -70 }, opts));
   }
 

@@ -56,7 +56,7 @@ class Fighter {
     this.input = { x: 0 };
     this.action = null;
     this.cds = {};
-    this.status = { burn: 0, burnDps: 0, poison: 0, poisonDps: 0, freeze: 0, chill: 0, soak: 0, root: 0, shock: 0, glint: 0, dazzle: 0, drain: 0, confuse: 0, fear: 0, gilded: 0, sink: 0 };
+    this.status = { burn: 0, burnDps: 0, poison: 0, poisonDps: 0, freeze: 0, chill: 0, soak: 0, root: 0, shock: 0, glint: 0, dazzle: 0, drain: 0, confuse: 0, fear: 0, gilded: 0, sink: 0, naughty: 0 };
     this.shield = 0; this.shieldT = 0;
     this.regen = 0; this.regenT = 0;
     this.invuln = 0;
@@ -94,7 +94,7 @@ class Fighter {
     else if (r.jumps < this.maxJumps) { r.jumps++; }
     else return false;
     // dazzled (Radiance / Arcane / Joker mark): weighed down, jumps reach ~28% less high
-    const jv = this.jumpV * (this.status.dazzle > 0 ? 0.85 : 1);
+    const jv = this.jumpV * (this.gift && this.gift.jump > 0 ? 1.25 : 1) * (this.status.dazzle > 0 ? 0.85 : 1);
     r.vy = -(r.grounded ? jv : jv * 0.9);
     r.grounded = false; r.plat = null;
     return true;
@@ -161,7 +161,7 @@ class Fighter {
   /* ------------------------------------------------------------ update */
   update(dt, plats, forces) {
     const st = this.status;
-    for (const k of ['burn', 'poison', 'chill', 'soak', 'root', 'shock', 'glint', 'dazzle', 'drain', 'confuse', 'fear', 'gilded', 'sink']) st[k] = Math.max(0, st[k] - dt);
+    for (const k of ['burn', 'poison', 'chill', 'soak', 'root', 'shock', 'glint', 'dazzle', 'drain', 'confuse', 'fear', 'gilded', 'sink', 'naughty']) st[k] = Math.max(0, st[k] - dt);
     if (st.freeze > 0) st.freeze = Math.max(0, st.freeze - dt);
     this.invuln = Math.max(0, this.invuln - dt);
     this.flash = Math.max(0, this.flash - dt * 4);
@@ -217,7 +217,7 @@ class Fighter {
       r.vx = this.dash.vx; r.vy = this.dash.vy;
       if (this.dash.t <= 0) { r.vx *= 0.35; r.vy = Math.min(r.vy, 0) * 0.3; this.dash = null; }
     } else {
-      let want = control && st.root <= 0 && !(this.action && this.action.lock) ? this.input.x * this.speed * (st.chill > 0 ? 0.55 : 1) * (st.sink > 0 ? 0.4 : 1) : 0;
+      let want = control && st.root <= 0 && !(this.action && this.action.lock) ? this.input.x * this.speed * (this.gift && this.gift.speed > 0 ? 1.35 : 1) * (st.chill > 0 ? 0.55 : 1) * (st.sink > 0 ? 0.4 : 1) : 0;
       if (this.action && !this.action.lock) want *= 0.45;
       let acc = r.grounded ? 14 : 6;
       if (this.knockT > 0) acc *= 0.15;
@@ -728,7 +728,25 @@ class Fighter {
       ctx.globalAlpha = a * (0.5 + 0.5 * Math.sin(time * 5)); Glow.draw(ctx, '#fff6d6', pts[P.HEAD].x - 5 * s, pts[P.HEAD].y - 6 * s, 9 * s, 1);
       ctx.restore(); ctx.globalAlpha = fade;
     }
-    if (st.freeze > 0 && !(this.stopT > 0) && !(st.gilded > 0)) {
+    if (this.prison && st.freeze > 0) {
+      // Santa's glass present: a clear box, a ribbon and a bow around the caught fighter
+      const pr = this.prison, u = clamp(pr.t / 0.16, 0, 1), left = clamp(pr.dur - pr.t, 0, 1);
+      const pop = u < 1 ? 0.6 + 0.48 * u : 1 + 0.08 * Math.max(0, 1 - (pr.t - 0.16) * 8);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const q of pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+      const w = Math.max(x1 - x0 + 34 * s, 78 * s), h = Math.max(y1 - y0 + 34 * s, 78 * s), rb = 9 * s, lid = 17 * s;
+      ctx.save();
+      ctx.translate((x0 + x1) / 2 + (left < 0.3 ? Math.sin(time * 70) * 2.2 * s : 0), (y0 + y1) / 2 - 4 * s); ctx.scale(pop, pop);   // it rattles just before it breaks
+      ctx.fillStyle = 'rgba(255,214,220,0.26)'; ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 5 * s); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.beginPath(); ctx.moveTo(-w * 0.4, h * 0.3); ctx.lineTo(-w * 0.4, -h * 0.12); ctx.lineTo(-w * 0.14, -h * 0.3); ctx.lineTo(-w * 0.14, h * 0.12); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(226,57,75,0.72)'; ctx.fillRect(-rb / 2, -h / 2, rb, h);
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 5 * s); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,236,239,0.55)'; ctx.beginPath(); ctx.roundRect(-w / 2 - 5 * s, -h / 2 - 3 * s, w + 10 * s, lid, 4 * s); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e2394b'; ctx.fillRect(-rb / 2, -h / 2 - 3 * s, rb, lid);
+      ctx.strokeStyle = '#e2394b'; ctx.lineWidth = 5 * s; ctx.beginPath(); ctx.ellipse(-12 * s, -h / 2 - 11 * s, 11 * s, 6.5 * s, 0.45, 0, TAU); ctx.ellipse(12 * s, -h / 2 - 11 * s, 11 * s, 6.5 * s, -0.45, 0, TAU); ctx.stroke();
+      ctx.restore(); ctx.globalAlpha = fade;
+    }
+    if (st.freeze > 0 && !this.prison && !(this.stopT > 0) && !(st.gilded > 0)) {
       const a = fade * clamp(st.freeze * 2, 0, 1);
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const q of pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }

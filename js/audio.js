@@ -39,8 +39,11 @@ const Sfx = (() => {
     g.gain.exponentialRampToValueAtTime(0.0001, t + a + dcy);
   }
 
+  // at most 14 new sounds in any 60 ms, so a screen full of hits can't choke the audio thread
+  let burstT = 0, burstN = 0;
+  function crowded(delay) { if (delay > 0.2) return false; const n = ac.currentTime; if (n - burstT > 0.06) { burstT = n; burstN = 0; } return ++burstN > 14; }
   function tone(freq, dur, type = 'sine', vol = 0.3, slide = 0, delay = 0, bus = null) {
-    if (!ac || !sfxOn) return;
+    if (!ac || !sfxOn || (!bus && crowded(delay))) return;
     const t = ac.currentTime + delay;
     const o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t);
@@ -51,7 +54,7 @@ const Sfx = (() => {
   }
 
   function noise(dur, vol = 0.3, filt = 1200, type = 'lowpass', q = 1, delay = 0, sweep = 0) {
-    if (!ac || !sfxOn) return;
+    if (!ac || !sfxOn || crowded(delay)) return;
     const t = ac.currentTime + delay;
     const s = ac.createBufferSource(); s.buffer = noiseBuf;
     s.playbackRate.value = rand(0.8, 1.2);
@@ -122,6 +125,7 @@ const Sfx = (() => {
   function hurt() { if (!ensure()) return; tone(220, 0.22, 'sawtooth', 0.1, 0.5); noise(0.14, 0.26, 900, 'lowpass', 1); }
   function kill() { if (!ensure()) return; tone(520, 0.12, 'triangle', 0.15, 1.5); tone(780, 0.18, 'triangle', 0.11, 1.4, 0.07); }
   function jump() { if (!ensure()) return; tone(300, 0.15, 'sine', 0.1, 2.2); noise(0.1, 0.08, 2000, 'bandpass', 1); }
+  function bells() { if (!ensure()) return; for (let i = 0; i < 6; i++) { tone(i % 2 ? 2637 : 2093, 0.14, 'sine', 0.07, 1, i * 0.11); tone(i % 2 ? 5274 : 4186, 0.08, 'sine', 0.03, 1, i * 0.11); } }
   function pickup() { if (!ensure()) return; [660, 880, 1320].forEach((f, i) => tone(f, 0.16, 'triangle', 0.12, 1, i * 0.06)); }
   function beam() { if (!ensure()) return; tone(rand(1000, 1400), 0.3, 'sine', 0.08, 0.4); noise(0.25, 0.14, 3000, 'highpass'); }
   function thunder() { if (!ac || !sfxOn) return; noise(1.4, 0.18, 300, 'lowpass', 0.7, 0.15, 0.3); }
@@ -255,7 +259,7 @@ const Sfx = (() => {
   function beat(accent) { if (!ensure()) return; tone(accent ? 120 : 95, 0.14, 'sine', accent ? 0.2 : 0.12, 0.45); noise(0.04, accent ? 0.05 : 0.03, 7000, 'highpass', 1); }
   return {
     beat, note, chord, ensure, swing, cast, impact, dash, count, whoosh, splash, rumble, shield, heal, blink, charge, rift, thorns, freeze,
-    telegraph, portal, ringout, swap, thud, zap, boom, hurt, kill, jump, pickup, beam, thunder, click,
+    telegraph, portal, ringout, swap, thud, zap, boom, hurt, kill, jump, pickup, bells, beam, thunder, click,
     win, lose, unlock, denied, setRealm, setSfx, setMusic, setMusicPaused, setAdMuted, setPlatformMute, suspend,
     get state() { return { ctx: ac ? ac.state : 'none', music: !!(soundtrack && !soundtrack.paused), failed: soundtrackFailed, musicOn, sfxOn, musicPaused, adMuted, platMuted }; },
   };

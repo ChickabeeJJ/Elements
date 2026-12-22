@@ -1465,8 +1465,8 @@ const UI = (() => {
     const head = `<div class="santa-top"><span class="santa-em">${elementIcon('santa')}</span><div><small>${st.owned ? 'UNLOCKED' : st.live ? `SPECIAL QUEST · ENDS IN <b data-until="${st.end}">${Meta.fmtLeft(st.end - Date.now())}</b>` : st.upcoming ? `SPECIAL QUEST · STARTS IN <b data-until="${st.start}">${Meta.fmtLeft(st.start - Date.now())}</b>` : 'SPECIAL QUEST · ENDED'}</small><h4>SANTA'S SLEIGH</h4></div></div>`;
     let body;
     if (st.owned) body = `<p class="santa-p">${ic('check')}Santa is yours to keep. Equip him in your loadout!</p><button class="btn primary" id="santaEquip"><b>VIEW SANTA</b></button>`;
-    else if (!st.live) body = `<p class="santa-p">${st.upcoming ? 'From 24 December, finish three quick tasks to unlock <b>Santa</b>, an exclusive element with exploding presents, a sleigh ride and a gift avalanche.' : 'Santa\'s Sleigh returns next Christmas.'}</p>`;
-    else body = `<p class="santa-p">Finish all three to unlock <b>Santa</b> for good: exploding presents, a sleigh ride and a gift avalanche.</p>
+    else if (!st.live) body = `<p class="santa-p">${st.upcoming ? 'From 24 December, finish three quick tasks to unlock <b>Santa</b>, an exclusive element with glass gift prisons, a sleigh convoy and presents that power you up.' : 'Santa\'s Sleigh returns next Christmas.'}</p>`;
+    else body = `<p class="santa-p">Finish all three to unlock <b>Santa</b> for good: glass gift prisons, a sleigh convoy and presents that power you up.</p>
       <div class="santa-steps">${st.steps.map(x => `<div class="santa-step${x.prog >= x.n ? ' done' : ''}"><span>${x.prog >= x.n ? ic('check') : ''}</span><b>${x.text}</b><i style="--p:${x.prog / x.n}"></i><small>${x.prog}/${x.n}</small></div>`).join('')}</div>
       <button class="btn${st.done ? ' primary' : ''}" id="santaClaim"${st.done ? '' : ' disabled'}><b>${st.done ? 'UNLOCK SANTA' : 'FINISH ALL 3 TO UNLOCK'}</b></button>`;
     return `<div class="card panel ol wfh-panel santa-card${st.owned ? ' owned' : ''}"><span class="santa-snow"></span>${head}${body}</div>`;

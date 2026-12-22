@@ -494,17 +494,17 @@ const ELEMENTS = [
 /* Santa: unlocked by the Winterfest "Santa's Sleigh" special quest (24-31 December, js/meta.js). */
 ELEMENTS.push({
   id: 'santa', name: 'Santa', color: '#ff4d5e', deep: '#f4f7ff', price: 0, event: 'santa', tokenPrice: 1200, quest: true,
-  blurb: 'Ho ho ho! Presents that burst on impact, an unstoppable sleigh ride and an avalanche of gifts from the sky. Winterfest Special Quest Exclusive.',
+  blurb: 'Ho ho ho! Lock naughty foes in glass presents, send a convoy of sleighs across the sky and drop gifts that power you up. Winterfest Special Quest Exclusive.',
   moves: [
-    { slot: 'main', id: 'present_toss', name: 'Present Toss', type: 'ranged', icon: 'gift', kind: 'projectile', pose: 'cast',
-      desc: 'Lob two wrapped presents. They pop open on impact in a burst of snow and wrapping.', cd: 0.4, windup: 0.05, active: 0.05, recover: 0.12,
-      count: 2, spread: 0.1, speed: 1060, grav: 700, radius: 12, dmg: 9, knock: 330, lift: 0.32, life: 1.5, explode: { r: 64, dmg: 4, knock: 220 }, style: 'present' },
-    { slot: 'p1', id: 'sleigh_ride', name: 'Sleigh Ride', type: 'power', icon: 'sleigh', kind: 'dash', pose: 'dash',
-      desc: 'Dash across the arena on a runaway sleigh. Nothing can stop it, and everyone in its path goes flying.', cd: 4, windup: 0.03, active: 0.3, recover: 0.1,
-      speed: 1700, dmg: 18, knock: 640, lift: 0.6, invuln: true },
-    { slot: 'p2', id: 'gift_avalanche', name: 'Gift Avalanche', type: 'power', icon: 'giftstorm', kind: 'rain', pose: 'raise',
-      desc: 'Presents rain from the sky around your aim, bursting and chilling everything they land on.', cd: 8.5, windup: 0.2, active: 0.1, recover: 0.2,
-      n: 24, spread: 260, speed: 420, grav: 1250, radius: 11, dmg: 6, knock: 210, lift: 0.2, life: 2.2, chill: 0.8, explode: { r: 54, dmg: 3, knock: 160 }, style: 'present' },
+    { slot: 'main', id: 'gift_wrap', name: 'Gift Wrap', type: 'ranged', icon: 'gift', kind: 'projectile', pose: 'cast',
+      desc: 'Throw a present that locks a foe in a glass gift box and puts them on the Naughty List: they take 25% more damage for 5 seconds.', cd: 0.46, windup: 0.05, active: 0.05, recover: 0.12,
+      speed: 1120, grav: 420, radius: 14, dmg: 14, knock: 200, lift: 0.15, life: 1.5, prison: 1.2, style: 'present' },
+    { slot: 'p1', id: 'sleigh_ride', name: 'Sleigh Ride', type: 'power', icon: 'sleigh', kind: 'sleigh', pose: 'raise',
+      desc: 'Three reindeer sleighs race across the whole map, trampling and launching every foe in their way.', cd: 9, windup: 0.18, active: 0.1, recover: 0.22,
+      dur: 2, dmg: 14, knock: 640, lift: 0.8 },
+    { slot: 'p2', id: 'present_drop', name: 'Present Drop', type: 'power', icon: 'giftstorm', kind: 'giftdrop', pose: 'raise',
+      desc: 'Three presents crash down around your aim. Pick them up for 8 seconds of damage, speed, jump or faster cooldowns, or some health. Very rarely, one holds a Merry Christmas.', cd: 11, windup: 0.16, active: 0.1, recover: 0.2,
+      n: 3, gap: 130, radius: 115, dmg: 16, knock: 460, lift: 0.6, chill: 0.8, life: 12 },
   ],
 });
 

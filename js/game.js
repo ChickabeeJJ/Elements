@@ -28,6 +28,7 @@ const Game = (() => {
   let lavas = [], coils = [], links = [], pianos = [], blasts = [];   // newer element powers
   let pads = [], grasps = [], slots = [], geysers = [], turrets = [];
   let clips = [], errors = [], glitchFx = 0;   // Glitch: cut & paste selections, error windows, screen tearing
+  let sleighs = [], gifts = [], merry = null;   // Santa: the sleigh convoy, buff presents, the Merry Christmas finale
   let rhythmFreeze = false;   // Tempo's Encore: the world holds still while the song plays
   let dummyTimer = 0;
   let time = 0, timeScale = 1, slowmo = 0, hitstop = 0, shake = 0, hurtFlash = 0, healFlash = 0, acc = 0, endTimer = 0, realmFlash = 0;
@@ -157,7 +158,7 @@ const Game = (() => {
   function clearField() {
     fx.clear();
     enemies = []; projectiles = []; zones = []; waves = []; strikes = []; spawns = []; pickups = [];
-    eruptions = []; walls = []; mines = []; resonances = []; dragons = []; lavas = []; coils = []; links = []; pianos = []; blasts = []; rhythmFreeze = false; pads = []; grasps = []; slots = []; geysers = []; turrets = []; clips = []; errors = []; glitchFx = 0;
+    eruptions = []; walls = []; mines = []; resonances = []; dragons = []; lavas = []; coils = []; links = []; pianos = []; blasts = []; rhythmFreeze = false; pads = []; grasps = []; slots = []; geysers = []; turrets = []; clips = []; errors = []; glitchFx = 0; sleighs = []; gifts = []; merry = null; fx.thin = 0;
     timeScale = 1; slowmo = 0; hitstop = 0; shake = 0; hurtFlash = 0; healFlash = 0; acc = 0;
     combo.n = 0; combo.t = 0; combo.best = 0;
     input.attack = false; input.queued = {}; vineSwing = null; enemyVines = []; booms = [];
@@ -351,7 +352,7 @@ const Game = (() => {
     return [body, shade];
   }
 
-  const AI_KINDS = new Set(['nova', 'updraft', 'dash', 'wave', 'slam', 'strike', 'zone', 'blink', 'shield', 'heal', 'beam', 'projectile', 'pillars', 'orbit', 'pull', 'crush', 'resonance', 'fatal', 'rhythm', 'candymachine']);
+  const AI_KINDS = new Set(['nova', 'updraft', 'dash', 'wave', 'slam', 'strike', 'zone', 'blink', 'shield', 'heal', 'beam', 'projectile', 'pillars', 'orbit', 'pull', 'crush', 'resonance', 'fatal', 'rhythm', 'candymachine', 'sleigh', 'giftdrop']);
   function enemyKit(el, type, realmId) {
     const E = ELEMENT_BY_ID[el];
     if (!E) return { melee: type === 'caster' ? null : ENEMY_PUNCH, ranged: type === 'grunt' ? null : ENEMY_ROCK, powers: [] };
@@ -550,7 +551,7 @@ const Game = (() => {
     f.facing = Math.cos(ang) >= 0 ? 1 : -1;
     const m = !enemy ? mv : f.ai.rival ? Object.assign({}, mv, { windup: mv.windup * lerp(1.45, 0.95, Math.min(f.ai.d, 1.2)) + 0.02 })
       : Object.assign({}, mv, { windup: mv.windup * f.ai.stats.windupMul + 0.08 });
-    const lockKinds = { dive: 1, dragon: 1, nova: 1, beam: 1, strike: 1, zone: 1, heal: 1, shield: 1, slam: 1, pillars: 1, pull: 1, crush: 1, resonance: 1, wall: 1 };
+    const lockKinds = { dive: 1, dragon: 1, sleigh: 1, nova: 1, beam: 1, strike: 1, zone: 1, heal: 1, shield: 1, slam: 1, pillars: 1, pull: 1, crush: 1, resonance: 1, wall: 1 };
     let comboStep = 0;
     if (mv.combo) {
       f.comboIdx = f.comboT > 0 ? (f.comboIdx + 1) % mv.combo.n : 0;
@@ -735,6 +736,8 @@ const Game = (() => {
         shake = Math.max(shake, 14); realmFlash = Math.max(realmFlash, 0.25); Sfx.boom(1.6); Sfx.rumble();
         break;
       }
+      case 'sleigh': startSleighs(f, mv, el); break;
+      case 'giftdrop': dropGifts(f, mv, el, act.tx, act.ty); break;
       case 'orbit':
         f.orbit = { t: mv.dur, mv, el, a: 0, hit: new Map() };
         Sfx.charge();
@@ -1352,6 +1355,7 @@ const Game = (() => {
       // the menu / training dummy reacts but never dies
       if (run && run.tut && att && att.isPlayer) run.tut.hits++;
       t.flash = 1;
+      if (o.mv && o.mv.prison) { imprison(t, o.mv.prison); return; }
       // in training the dummy flies properly so it can be knocked off; the menu dummy stays tame
       const k = mode === 'tutorial' ? 1.35 : 0.6;
       t.knock(o.dirX * o.knock * k, -Math.max(o.lift, mode === 'tutorial' ? 0.35 : 0) * o.knock * k, o.idx, o.knock * k > (mode === 'tutorial' ? 300 : 360) ? 0.6 : 0);
@@ -1365,6 +1369,8 @@ const Game = (() => {
     let dmg = o.dmg;
     if (att) dmg *= att.isPlayer ? pStats.dmgMul : att.ai && att.ai.rv ? att.ai.rv.dmgMul : att.ai ? att.ai.stats.dmgMul * (att.kind === 'boss' ? 0.5 : 0.66) : 1;   // enemy hit scaling (bosses much gentler)
     if (att && att.pact > 0) dmg *= att.pactMul;
+    if (att && att.gift && att.gift.damage > 0) dmg *= 1.35;
+    if (t.status.naughty > 0) dmg *= NAUGHTY_MUL;
     if (o.el === 'tempo') dmg *= 1.25;
     if (run && run.rules) dmg *= run.rules.allDmg;   // Tempo hits 25% harder across its whole kit (incl. the rhythm finale)
     if (o.crit) dmg *= 2;
@@ -1439,6 +1445,7 @@ const Game = (() => {
     if (mv.root) st.root = Math.max(st.root, mv.root * bossy);
     if (mv.freeze) { st.freeze = Math.max(st.freeze, mv.freeze * bossy); t.action = null; }
     if (mv.shock) st.shock = Math.max(st.shock, mv.shock * bossy);
+    if (mv.prison) imprison(t, mv.prison);
     if (mv.corrupt) corrupt(att, t, mv.corrupt);
     if (mv.leech && att) {
       heal(att, dmg * mv.leech);
@@ -2345,6 +2352,7 @@ const Game = (() => {
       }
     }
     dragons = dragons.filter(d => d.t < d.mv.dur + 0.6);
+    updateSanta(dt);
 
     const fighters = player ? enemies.concat([player]) : enemies;
     for (const f of fighters) {
@@ -3079,10 +3087,298 @@ const Game = (() => {
 
 
 
+  /* ------------------------------------------------------------ Santa
+     Gift Wrap's glass prison, the sleigh convoy, the buff presents and the
+     1% "Merry Christmas" finale that fires every ability in the game. */
+  const GIFTS = {
+    damage: { color: '#ff4d5e', label: 'DAMAGE UP' }, health: { color: '#4fd06f', label: 'HEALTH' }, speed: { color: '#4aa8ff', label: 'SPEED UP' },
+    jump: { color: '#b07bff', label: 'JUMP UP' }, cdr: { color: '#ff9f43', label: 'FASTER COOLDOWNS' }, merry: { color: '#ffd34d', label: 'MERRY CHRISTMAS!' },
+  };
+  const GIFT_COMMON = ['damage', 'health', 'speed', 'jump', 'cdr'];
+  const MERRY_CHANCE = 0.01, GIFT_DUR = 8, NAUGHTY_DUR = 5, NAUGHTY_MUL = 1.25;
+
+  // lock a foe in a glass present. A foe that just broke out can't be wrapped again straight away
+  function imprison(t, dur) {
+    t.status.naughty = NAUGHTY_DUR;
+    if (t.prison || time < (t.prisonSafe || 0)) return;
+    const d = dur * (t.kind === 'boss' ? 0.4 : t.kind === 'brute' ? 0.7 : t.isPlayer ? 0.5 : 1);
+    t.prison = { t: 0, dur: d };
+    t.status.freeze = Math.max(t.status.freeze, d); t.action = null;
+    const c = t.center();
+    fx.ring(c.x, c.y, '#ffd9dd', 74 * t.s, 0.28, 4);
+    fx.text(c.x, c.y - 100 * t.s, 'NAUGHTY!', '#ff8c97', 20, { dur: 0.8 });
+    Sfx.freeze();
+  }
+  function breakPrison(t) {
+    t.prison = null; t.prisonSafe = time + 2;
+    const c = t.center();
+    for (let i = 0; i < 12; i++) fx.add({ kind: 'shard', x: c.x + rand(-34, 34) * t.s, y: c.y + rand(-52, 52) * t.s, vx: rand(-260, 260), vy: rand(-320, 40), g: 900, vr: rand(-8, 8), color: i % 4 ? '#ffe3e6' : '#ffd34d', size: rand(4, 8), life: rand(0.35, 0.6), add: false });
+    Sfx.splash();
+  }
+
+  function startSleighs(f, mv, el) {
+    const dir = f.facing, back = dir > 0 ? view.x0 - 240 : view.x0 + view.w + 240, y0 = clamp(f.root.y - 80, 200, 700);
+    // a V of three: the big lead sleigh, then two smaller ones above and level with it
+    [[0, 0, 1], [0.3, -150, 0.8], [0.6, -20, 0.8]].forEach(([wait, oy, s], i) => sleighs.push({ owner: f, mv, el, dir, i, s, t: -wait, x: back, y: y0 + oy, y0: y0 + oy, x0: back, vx: (view.w + 720) / mv.dur, tilt: 0, hit: new Set() }));
+    shake = Math.max(shake, 8); Sfx.bells(); Sfx.whoosh();
+  }
+
+  function dropGifts(f, mv, el, tx, ty) {
+    const kinds = GIFT_COMMON.slice().sort(() => Math.random() - 0.5);
+    const base = platformBelow(tx, ty - 60, 900) || nearestIsland(tx);
+    for (let i = 0; i < mv.n; i++) {
+      const want = tx + (i - (mv.n - 1) / 2) * mv.gap;
+      const isl = want >= base.left && want <= base.right ? base : platformBelow(want, ty - 60, 900) || base;
+      const x = clamp(want, isl.left + 26, isl.right - 26);
+      const type = f.isPlayer && !f.src && Math.random() < MERRY_CHANCE ? 'merry' : kinds[i % kinds.length];
+      gifts.push({ owner: f, taker: f.src || f, mv, el, type, isl, ox: x - isl.x, x, y: view.y0 - 60, vy: 260, wait: i * 0.14, t: 0, landed: false, life: mv.life, squash: 0, dead: false });
+    }
+    Sfx.bells();
+  }
+
+  function openGift(g) {
+    const f = g.taker, G = GIFTS[g.type];
+    g.dead = true;
+    fx.burst(g.x, g.y - 18, G.color, 14, 280, { kind: 'star', size: 6, vr: 6 });
+    fx.burst(g.x, g.y - 18, '#ffffff', 8, 220);
+    fx.ring(g.x, g.y - 18, G.color, 70, 0.35, 6);
+    fx.text(g.x, g.y - 70, G.label, G.color, g.type === 'merry' ? 38 : 22, { dur: g.type === 'merry' ? 1.8 : 1 });
+    Sfx.pickup();
+    if (g.type === 'health') heal(f, f.maxHp * 0.25);
+    else if (g.type === 'merry') startMerry(f, g.x, g.y);
+    else { f.gift = f.gift || {}; f.gift[g.type] = GIFT_DUR; }
+  }
+
+  /* Merry Christmas. The casts are spread over about six seconds and share a light effects
+     budget, so the frame rate holds however busy the arena gets. */
+  const SELF_KINDS = new Set(['heal', 'shield', 'haste', 'bouncy', 'secondlife']);
+  const BODY_KINDS = new Set(['melee', 'dash', 'orbit', 'slingshot', 'grapple', 'burrow', 'jetpack', 'tether', 'rewind']);   // moves that need the caster's own body: released as a burst
+  function startMerry(f, x, y) {
+    const queue = [];
+    for (const E of ELEMENTS) if (!E.mod) for (const mv of E.moves) queue.push({ el: E.id, mv });
+    for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; }
+    merry = { f, x, y, queue, total: queue.length, next: 0.5, t: 0 };
+    hooks.onToast && hooks.onToast('MERRY CHRISTMAS!');
+    Sfx.bells(); Sfx.unlock();
+  }
+  // a stand-in for the hero at the present: shares the hero's stats, owns its body, cooldowns and status
+  function merryCaster(f, x, y, aim) {
+    const g = Object.create(f), dx = x - f.root.x, dy = y - f.root.y;
+    const isl = platformBelow(x, y - 20, 200) || nearestIsland(x);
+    g.src = f; g.mode = 'active';
+    g.root = Object.assign({}, f.root, { x, y, vx: 0, vy: 0, grounded: true, plat: isl });
+    for (const k of ['pts', 'T', 'Tp']) g[k] = f[k].map(p => Object.assign({}, p, { x: p.x + dx, y: p.y + dy, px: x, py: y }));
+    g.cape = null; g.cds = {}; g.status = Object.assign({}, f.status); g.hist = []; g.action = g.dash = g.dive = g.orbit = null; g.slam = false;
+    g.moonPhase = 2; g.aim = aim; g.facing = Math.cos(aim) >= 0 ? 1 : -1;
+    return g;
+  }
+  function merryCast(M, q) {
+    const n = M.total - M.queue.length, foes = opponents(M.f).filter(t => t.alive && !blocked(t));
+    const o = { x: M.x, y: M.y - 60 }, a = n * 2.4, foe = foes.length && n % 3 ? foes[n % foes.length].chest() : null;
+    const tx = foe ? foe.x : M.x + Math.cos(a) * 380, ty = foe ? foe.y : o.y - Math.abs(Math.sin(a)) * 220;
+    const g = merryCaster(M.f, M.x, M.y, Math.atan2(ty - o.y, tx - o.x));
+    let mv = q.mv;
+    const k = mv.kind, el = q.el, act = { move: mv, el, tx, ty, t: 0, hitSet: new Set() };
+    if (SELF_KINDS.has(k)) fireMove(M.f, act);
+    else if (k === 'pact') { M.f.pact = mv.dur; M.f.pactMul = mv.mul; M.f.pactLeech = mv.leech; }   // the boost without its price
+    else if (k === 'rhythm') soundBlast(g, mv, 0.7);
+    else if (k === 'dive') diveImpact(g, act);
+    else if (k === 'beam') {
+      const ex = o.x + Math.cos(g.aim) * mv.length, ey = o.y + Math.sin(g.aim) * mv.length, col = (ELEMENT_BY_ID[el] || NEUTRAL).color;
+      for (let i = 0; i < 3; i++) fx.arc(o.x, o.y, ex, ey, col, 0.35);
+      for (const t of foes) { const h = t.hitCapsule(o.x, o.y, ex, ey, mv.width); if (h) applyHit(g, t, { mv, el, dmg: mv.dps * 0.6, knock: 420, lift: 0.3, dirX: Math.cos(g.aim), dirY: Math.sin(g.aim), idx: h.idx, px: h.px, py: h.py }); }
+      Sfx.beam();
+    } else if (BODY_KINDS.has(k)) nova(g, o.x, o.y, { radius: 190, dmg: mv.dmg || 12, knock: mv.knock || 360, lift: mv.lift || 0.4, burn: mv.burn, chill: mv.chill, poison: mv.poison }, el);
+    else {
+      if (k === 'rain') act.move = mv = Object.assign({}, mv, { n: Math.min(mv.n, 7) });
+      fireMove(g, act);
+    }
+  }
+  function updateMerry(dt) {
+    const M = merry;
+    if (!M) return;
+    if (!M.f.alive || M.f.gone || (state !== 'play' && state !== 'idle')) { merry = null; fx.thin = 0; return; }
+    M.t += dt; M.next -= dt;
+    fx.thin = 0.6;
+    if (M.next <= 0 && M.queue.length && projectiles.length < 90) { M.next = 0.075; merryCast(M, M.queue.pop()); }
+    // no hit-stop, white-outs or heavy shake while this many hits land at once
+    hitstop = 0; shake = Math.min(shake, 7); realmFlash = Math.min(realmFlash, 0.08);
+    if (!M.queue.length && (M.end = (M.end || 0) + dt) > 0.7) { merry = null; fx.thin = 0; }
+  }
+
+  function updateSanta(dt) {
+    for (const f of player ? enemies.concat([player]) : enemies) {
+      const pr = f.prison;
+      if (pr) { pr.t += dt; if (!f.alive || f.gone || f.status.freeze <= 0 || pr.t > pr.dur + 0.1) { if (f.gone) f.prison = null; else breakPrison(f); } }
+      const G = f.gift;
+      if (G) {
+        for (const k in G) if (G[k] > 0) G[k] -= dt;
+        if (G.cdr > 0) for (const k in f.cds) if (f.cds[k] > 0 && f.cds[k] < 900) f.cds[k] -= dt * 0.6;
+      }
+    }
+    for (const s of sleighs) {
+      s.t += dt;
+      if (s.t < 0) continue;
+      const w = s.t * 3.1 + s.i * 1.9;
+      s.x = s.x0 + s.dir * s.vx * s.t; s.y = s.y0 + Math.sin(w) * 34;
+      s.tilt = Math.atan2(Math.cos(w) * 34 * 3.1, s.vx);
+      if (Math.random() < 0.55) fx.add({ x: s.x - s.dir * rand(120, 170) * s.s, y: s.y + rand(0, 34) * s.s, vx: -s.dir * rand(20, 90), vy: rand(-20, 50), color: '#ffffff', size: rand(2.5, 5), life: rand(0.5, 0.9), drag: 1.5, add: false });
+      if (Math.random() < 0.3) fx.add({ kind: 'star', x: s.x - s.dir * rand(60, 170) * s.s, y: s.y + rand(10, 40) * s.s, vx: -s.dir * rand(20, 80), vy: rand(-10, 60), vr: 5, color: '#ffd34d', size: rand(3, 6), life: rand(0.4, 0.8), drag: 1.5 });
+      for (const t of opponents(s.owner)) {
+        if (!t.alive || blocked(t) || s.hit.has(t)) continue;
+        const tc = t.center();
+        if (Math.abs(tc.x - s.x) > 165 * s.s || Math.abs(tc.y - s.y) > 62 * s.s + 44 * t.s) continue;
+        s.hit.add(t);
+        applyHit(s.owner, t, { mv: s.mv, el: s.el, dmg: s.mv.dmg, knock: s.mv.knock, lift: s.mv.lift, dirX: s.dir, dirY: -0.3, idx: P.PELVIS, px: tc.x, py: tc.y });
+        fx.burst(tc.x, tc.y, '#ffffff', 10, 300, { add: false });
+      }
+    }
+    sleighs = sleighs.filter(s => s.t < s.mv.dur + 0.1);
+
+    for (const g of gifts) {
+      g.t += dt;
+      if (g.wait > 0) { g.wait -= dt; continue; }
+      g.x = g.isl.x + g.ox;
+      if (!g.landed) {
+        g.vy = Math.min(1500, g.vy + 2200 * dt); g.y += g.vy * dt;
+        if (Math.random() < 0.4) fx.add({ x: g.x + rand(-12, 12), y: g.y - 20, vy: -rand(20, 60), color: '#ffffff', size: rand(2, 4), life: 0.4, add: false });
+        if (g.y >= g.isl.top) {
+          g.landed = true; g.y = g.isl.top; g.squash = 1;
+          nova(g.owner, g.x, g.y - 24, { radius: g.mv.radius, dmg: g.mv.dmg, knock: g.mv.knock, lift: g.mv.lift, chill: g.mv.chill }, g.el);
+          Sfx.thud();
+        }
+        continue;
+      }
+      g.y = g.isl.top; g.life -= dt; g.squash = Math.max(0, g.squash - dt * 3.5);
+      const f = g.taker, c = f.center();
+      if (g.squash < 0.4 && f.alive && !f.gone && Math.abs(c.x - g.x) < 46 && Math.abs(c.y - (g.y - 30)) < 78) openGift(g);
+      else if (g.life <= 0) { g.dead = true; fx.burst(g.x, g.y - 16, '#ffffff', 8, 140, { add: false }); }
+    }
+    gifts = gifts.filter(g => !g.dead);
+    updateMerry(dt);
+  }
+
+  // one reindeer, facing right, origin at the shoulder; ph drives the gallop
+  function drawReindeer(c, x, ph, lead) {
+    const bob = Math.sin(ph) * 3;
+    c.save(); c.translate(x, bob);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    c.strokeStyle = '#6b4431'; c.lineWidth = 5;
+    c.beginPath();
+    for (const [lx, o] of [[-20, 0], [-13, 1.1], [15, 2.6], [21, 3.6]]) { const a = Math.sin(ph + o) * 0.75, kx = lx + Math.sin(a) * 13, ky = 7 + Math.cos(a) * 13; c.moveTo(lx, 5); c.lineTo(kx, ky); c.lineTo(kx + Math.sin(a - 0.6) * 13, ky + Math.cos(a - 0.6) * 13); }
+    c.stroke();
+    c.fillStyle = '#8f5f44';
+    c.beginPath(); c.ellipse(0, 0, 28, 12.5, 0, 0, TAU); c.fill();
+    c.beginPath(); c.moveTo(14, -8); c.lineTo(29, -31); c.lineTo(39, -26); c.lineTo(27, 6); c.closePath(); c.fill();
+    c.beginPath(); c.ellipse(40, -30, 12, 7, 0.25, 0, TAU); c.fill();
+    c.fillStyle = '#f3e6d8'; c.beginPath(); c.ellipse(-28, -5, 6, 4, -0.6, 0, TAU); c.fill();
+    c.strokeStyle = '#e9d3b4'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(33, -36); c.lineTo(26, -53); c.lineTo(31, -62); c.moveTo(28, -48); c.lineTo(18, -54); c.moveTo(38, -37); c.lineTo(40, -52); c.lineTo(48, -59); c.stroke();
+    c.strokeStyle = '#e2394b'; c.lineWidth = 4.5; c.beginPath(); c.moveTo(17, -11); c.lineTo(20, 9); c.stroke();
+    c.fillStyle = '#ffd34d'; c.beginPath(); c.arc(19, 10, 3.4, 0, TAU); c.fill();
+    c.fillStyle = '#2a1a16'; c.beginPath(); c.arc(41, -32, 1.8, 0, TAU); c.fill();
+    c.fillStyle = lead ? '#ff4d5e' : '#2a1a16'; c.beginPath(); c.arc(51, -27, lead ? 4.6 : 3, 0, TAU); c.fill();
+    if (lead) { c.globalCompositeOperation = 'lighter'; Glow.draw(c, '#ff4d5e', 51, -27, 22, 0.8); c.globalCompositeOperation = 'source-over'; }
+    c.restore();
+  }
+  function drawSleigh(c, s) {
+    if (s.t < 0) return;
+    c.save();
+    c.translate(s.x, s.y); c.scale(s.dir * s.s, s.s); c.rotate(s.tilt);
+    // twin ribbons of light left by the runners
+    c.globalCompositeOperation = 'lighter';
+    for (const [y, w, col] of [[37, 5, 'rgba(255,211,77,0.38)'], [28, 3, 'rgba(255,255,255,0.3)']]) { c.fillStyle = col; c.beginPath(); c.moveTo(-120, y - w); c.lineTo(-120, y + w); c.lineTo(-400, y + 6 + Math.sin(s.t * 8) * 8); c.closePath(); c.fill(); }
+    c.globalCompositeOperation = 'source-over';
+    // reins
+    c.strokeStyle = '#ffd34d'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(-46, -14); c.quadraticCurveTo(-10, 8, 34, -8); c.lineTo(118, -8); c.stroke();
+    drawReindeer(c, 28, s.t * 17 + s.i, false);
+    drawReindeer(c, 112, s.t * 17 + s.i + 1.4, s.i === 0);
+    // sack and presents
+    c.fillStyle = '#9b6a3e'; c.beginPath(); c.moveTo(-134, 4); c.quadraticCurveTo(-146, -44, -118, -48); c.quadraticCurveTo(-90, -46, -92, 4); c.closePath(); c.fill();
+    for (const [x, y, z, col] of [[-133, -60, 17, '#2fa35a'], [-113, -66, 20, '#4aa8ff']]) { c.fillStyle = col; c.fillRect(x, y, z, z); c.fillStyle = '#ffd34d'; c.fillRect(x + z * 0.4, y, z * 0.2, z); }
+    // the driver: coat, beard, hat
+    c.fillStyle = '#e2394b'; c.beginPath(); c.ellipse(-70, -20, 19, 24, 0, 0, TAU); c.fill();
+    c.strokeStyle = '#e2394b'; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(-64, -26); c.lineTo(-46, -15); c.stroke();
+    c.fillStyle = '#f7d3bd'; c.beginPath(); c.arc(-66, -50, 11, 0, TAU); c.fill();
+    c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(-61, -42, 11, 10, 0.2, 0, TAU); c.fill();
+    c.fillStyle = '#e2394b'; c.beginPath(); c.moveTo(-79, -56); c.quadraticCurveTo(-74, -76, -98, -72 + Math.sin(s.t * 14) * 4); c.quadraticCurveTo(-68, -92, -54, -57); c.closePath(); c.fill();
+    c.fillStyle = '#ffffff'; c.fillRect(-81, -60, 28, 6); c.beginPath(); c.arc(-98, -71 + Math.sin(s.t * 14) * 4, 5, 0, TAU); c.fill();
+    // the sleigh body, a lighter rim, then the gold runner
+    c.fillStyle = '#c92a3d'; c.beginPath(); c.moveTo(-146, -26); c.quadraticCurveTo(-138, 26, -108, 26); c.lineTo(-56, 26); c.quadraticCurveTo(-28, 24, -28, -20); c.quadraticCurveTo(-44, -16, -52, -2); c.lineTo(-118, -2); c.quadraticCurveTo(-130, -8, -146, -26); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(0,0,0,0.16)'; c.beginPath(); c.moveTo(-134, 8); c.quadraticCurveTo(-126, 26, -108, 26); c.lineTo(-56, 26); c.quadraticCurveTo(-40, 25, -34, 8); c.closePath(); c.fill();
+    c.strokeStyle = '#ffe2a0'; c.lineWidth = 3; c.beginPath(); c.moveTo(-146, -26); c.quadraticCurveTo(-130, -8, -118, -2); c.lineTo(-52, -2); c.quadraticCurveTo(-44, -16, -28, -20); c.stroke();
+    c.strokeStyle = '#ffd34d'; c.lineWidth = 4; c.beginPath(); c.moveTo(-142, 38); c.lineTo(-34, 38); c.quadraticCurveTo(-12, 37, -14, 20); c.moveTo(-112, 26); c.lineTo(-112, 38); c.moveTo(-60, 26); c.lineTo(-60, 38); c.stroke();
+    c.restore();
+  }
+
+  function drawBuffGift(c, g) {
+    if (g.wait > 0) return;
+    const G = GIFTS[g.type], q = g.squash, k = g.landed && g.life < 2 ? 0.45 + 0.55 * Math.abs(Math.sin(time * 6)) : 1;
+    const bob = g.landed ? Math.sin(g.t * 3) * 2 + 3 : 0, w = 34 * (1 + q * 0.3), h = 28 * (1 - q * 0.35);
+    if (!g.landed) {   // where it will land
+      c.globalAlpha = 0.5; c.strokeStyle = G.color; c.lineWidth = 2.5; c.beginPath(); c.ellipse(g.x, g.isl.top, g.mv.radius * 0.55, 8, 0, 0, TAU); c.stroke(); c.globalAlpha = 1;
+    }
+    c.save(); c.translate(g.x, g.y - bob); c.globalAlpha = k;
+    if (g.landed) { c.globalCompositeOperation = 'lighter'; Glow.draw(c, G.color, 0, -16, g.type === 'merry' ? 80 : 46, 0.5); c.globalCompositeOperation = 'source-over'; }
+    drawBox(c, w, h, G.color, g.type === 'merry' ? '#e2394b' : '#fff6e0');
+    c.restore(); c.globalAlpha = 1;
+  }
+  // a wrapped box standing on y = 0
+  function drawBox(c, w, h, col, ribbon) {
+    c.fillStyle = col; c.beginPath(); c.roundRect(-w / 2, -h, w, h, 3); c.fill();
+    c.fillStyle = 'rgba(0,0,0,0.16)'; c.fillRect(-w / 2, -h + 9, w, 3);
+    c.fillStyle = col; c.beginPath(); c.roundRect(-w / 2 - 3, -h - 1, w + 6, 10, 2.5); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.22)'; c.beginPath(); c.roundRect(-w / 2 - 3, -h - 1, w + 6, 4, 2); c.fill();
+    c.fillStyle = ribbon; c.fillRect(-3, -h - 1, 6, h + 1);
+    c.strokeStyle = ribbon; c.lineWidth = 3; c.beginPath(); c.ellipse(-7, -h - 6, 6.5, 4, 0.45, 0, TAU); c.ellipse(7, -h - 6, 6.5, 4, -0.45, 0, TAU); c.stroke();
+  }
+
+  function drawSanta(c) {
+    for (const g of gifts) drawBuffGift(c, g);
+    for (const s of sleighs) drawSleigh(c, s);
+    if (merry) {
+      const M = merry, u = Math.min(1, M.t * 3), r = 46 + Math.sin(M.t * 9) * 4;
+      c.globalCompositeOperation = 'lighter'; Glow.draw(c, '#ffd34d', M.x, M.y - 60, 150 * u, 0.55); c.globalCompositeOperation = 'source-over';
+      // a turning star over the open present, with a ring that empties as the casts run out
+      c.save(); c.translate(M.x, M.y); c.scale(u, u); drawBox(c, 40, 26, '#e2394b', '#ffd34d');
+      c.translate(0, -62); c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + TAU * M.queue.length / M.total); c.stroke();
+      c.rotate(M.t * 1.6); c.fillStyle = '#ffd34d'; c.beginPath();
+      for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? 11 : 25; c.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
+      c.closePath(); c.fill(); c.restore();
+    }
+    for (const f of player ? enemies.concat([player]) : enemies) {
+      if (!f.alive || f.gone) continue;
+      const hd = f.head();
+      if (f.status.naughty > 0 && !f.isPlayer) {   // the list: a small card beside the health bar
+        const x = hd.x + 32 * Math.max(1, f.s), y = hd.y - 24 * f.s - 24;
+        c.globalAlpha = Math.min(1, f.status.naughty * 2);
+        c.fillStyle = '#fff6e0'; c.beginPath(); c.roundRect(x, y, 15, 19, 2.5); c.fill();
+        c.strokeStyle = '#e2394b'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + 4.5, y + 6); c.lineTo(x + 10.5, y + 13); c.moveTo(x + 10.5, y + 6); c.lineTo(x + 4.5, y + 13); c.stroke();
+        c.globalAlpha = 1;
+      }
+      if (f.gift) {   // active present buffs: one pip each, its rim running down
+        const on = GIFT_COMMON.filter(k => f.gift[k] > 0), y = hd.y - 24 * f.s - (f.isPlayer ? 60 : 38);
+        on.forEach((k, i) => {
+          const x = hd.x + (i - (on.length - 1) / 2) * 22;
+          c.fillStyle = 'rgba(20,18,28,0.8)'; c.beginPath(); c.arc(x, y, 9.5, 0, TAU); c.fill();
+          c.strokeStyle = GIFTS[k].color; c.lineWidth = 2.5; c.lineCap = 'butt'; c.beginPath(); c.arc(x, y, 8, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(f.gift[k] / GIFT_DUR, 0, 1)); c.stroke();
+          c.strokeStyle = '#ffffff'; c.lineWidth = 2; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath();
+          if (k === 'damage') { c.moveTo(x - 3, y + 3); c.lineTo(x + 3.5, y - 3.5); c.moveTo(x - 3.5, y); c.lineTo(x, y + 3.5); }
+          else if (k === 'speed') { c.moveTo(x - 3.5, y - 3); c.lineTo(x - 0.5, y); c.lineTo(x - 3.5, y + 3); c.moveTo(x + 0.5, y - 3); c.lineTo(x + 3.5, y); c.lineTo(x + 0.5, y + 3); }
+          else if (k === 'jump') { c.moveTo(x - 3, y); c.lineTo(x, y - 3.5); c.lineTo(x + 3, y); c.moveTo(x, y - 3); c.lineTo(x, y + 4); }
+          else { c.moveTo(x, y - 4); c.lineTo(x, y); c.lineTo(x + 3, y + 1.5); }
+          c.stroke();
+        });
+      }
+    }
+  }
+
   function drawSpecials(c) {
     drawGeysers(c);
     drawNewPowers(c);
     drawGlitch(c);
+    drawSanta(c);
     for (const d of dragons) drawDragon(c, d);
     for (const e of eruptions) {
       if (e.done) continue;
@@ -3681,6 +3977,8 @@ const Game = (() => {
         : k === 'blink' ? dd > 200
         : k === 'beam' ? adx > 150 && Math.abs(dy) < 160
         : k === 'pillars' ? adx < 520 && Math.abs(dy) < 90
+        : k === 'sleigh' ? adx < 700 && Math.abs(dy) < 120
+        : k === 'giftdrop' ? dd < 620
         : k === 'orbit' ? dd < 220
         : k === 'pull' ? dd < 400 && dd > 120
         : k === 'crush' ? !player.root.grounded && dd < 650
@@ -5847,6 +6145,7 @@ const Game = (() => {
     ev: () => run && run.ev,
     tp: (x, y) => teleport(player, x, y),
     clearWave: () => { for (const e of aliveEnemies()) kill(e, player, 0, -200, P.PELVIS); },   // test helper
+    gift: (type, x) => { const f = player, isl = platformBelow(x, f.root.y - 60, 900) || nearestIsland(x); gifts.push({ owner: f, taker: f, mv: ELEMENT_BY_ID.santa.moves[2], el: 'santa', type, isl, ox: x - isl.x, x, y: isl.top, vy: 0, wait: 0, t: 0, landed: true, life: 12, squash: 0, dead: false }); }, merry: () => merry, gifts: () => gifts, sleighs: () => sleighs,
     turrets: () => turrets, shots: () => projectiles,   // test helpers
   };
 

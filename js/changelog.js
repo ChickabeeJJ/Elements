@@ -7,7 +7,7 @@
 const CHANGELOG = [
   { v: '3.1', date: '2026-12-21', title: "Santa's Sleigh", tag: 'event', items: [
     'New Winterfest special quest, <b>Santa\'s Sleigh</b>, live 24-31 December: clear 3 Winterfest stages, ring out 20 foes and defeat 50 foes to unlock the exclusive <b>Santa</b> element for good.',
-    'Santa throws exploding presents, rides a sleigh nothing can stop, and calls down a Gift Avalanche that chills everything it lands on.',
+    'Santa locks foes in glass presents and puts them on the Naughty List, sends three sleighs racing across the map, and drops presents that hold damage, health, speed, jump and cooldown boosts. One in a hundred holds something bigger.',
     'Mods can now also be unlocked by watching 5 ads.',
   ] },
   { v: '3.0', date: '2026-12-16', title: 'Make It Yours', tag: 'mods', major: true, groups: [
