@@ -121,7 +121,7 @@ const UI = (() => {
         const over = el.scrollHeight - el.clientHeight;
         if (over <= 1) break;
         const k = parseFloat(el.style.getPropertyValue('--fit')) || 1;
-        el.style.setProperty('--fit', Math.max(0.72, k * el.clientHeight / el.scrollHeight).toFixed(3));
+        el.style.setProperty('--fit', Math.max(0.85, k * el.clientHeight / el.scrollHeight).toFixed(3));
       }
     }
     // the Elements detail pane: scale its content down a little rather than scroll
@@ -131,7 +131,7 @@ const UI = (() => {
     if (current === 'codex' && !document.body.classList.contains('touch')) for (let i = 0; i < 3; i++) {
       if (det.scrollHeight - det.clientHeight <= 1) break;
       const k = parseFloat(det.style.getPropertyValue('--fit')) || 1;
-      det.style.setProperty('--fit', Math.max(0.72, k * det.clientHeight / det.scrollHeight).toFixed(3));
+      det.style.setProperty('--fit', Math.max(0.85, k * det.clientHeight / det.scrollHeight).toFixed(3));
     }
   }
 

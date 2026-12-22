@@ -1712,7 +1712,7 @@ const Game = (() => {
   // a modded foe's name over its bar, with one coloured pip per trait
   function drawModTag(c, e, y) {
     const x = e.head().x, T = e.traits ? [...e.traits] : [];
-    c.font = '800 12px Rubik, sans-serif'; c.textAlign = 'center'; c.lineJoin = 'round';
+    c.font = `800 ${Math.max(12, Math.round(11.5 / cam.k))}px Rubik, sans-serif`; c.textAlign = 'center'; c.lineJoin = 'round';
     c.strokeStyle = 'rgba(20,18,28,0.85)'; c.lineWidth = 3.5; c.fillStyle = '#f1f3f8';
     const ty = y - (T.length ? 16 : 6);
     c.strokeText(e.modName, x, ty); c.fillText(e.modName, x, ty);
@@ -4962,7 +4962,7 @@ const Game = (() => {
     if (player && player.alive && state === 'play' && input.mouse) drawReticle(c);
 
     amb.drawFront(c, view, time);
-    fx.drawTexts(c);
+    fx.drawTexts(c, cam.k);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawTwistScreen(c);
     drawEventScreen(c);

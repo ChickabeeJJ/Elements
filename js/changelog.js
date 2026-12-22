@@ -9,6 +9,7 @@ const CHANGELOG = [
     'New Winterfest special quest, <b>Santa\'s Sleigh</b>, live 24-31 December: clear 3 Winterfest stages, ring out 20 foes and defeat 50 foes to unlock the exclusive <b>Santa</b> element for good.',
     'Santa locks foes in glass presents and puts them on the Naughty List, sends three sleighs racing across the map, and drops presents that hold damage, health, speed, jump and cooldown boosts. One in a hundred holds something bigger.',
     'Mods can now also be unlocked by watching 5 ads.',
+    'Small text is bigger on every screen, and menus are easier to read in small windows.',
   ] },
   { v: '3.0', date: '2026-12-16', title: 'Make It Yours', tag: 'mods', major: true, groups: [
     { h: 'Mods', items: [
