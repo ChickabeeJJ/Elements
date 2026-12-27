@@ -918,7 +918,7 @@ const UI = (() => {
     });
     on('#sdEquip', () => { Sfx.click(); Cosmetics.equip(kind, def ? id : null); renderShop(); });
     on('#sdUnequip', () => { Sfx.click(); Cosmetics.equip('hat', null); renderShop(); });
-    on('#sdEvent', () => { Sfx.click(); openHub('event'); });
+    on('#sdEvent', () => { Sfx.click(); if (isNy && def.tokens) sparkPick(`${kind}:${id}`); openHub(isNy && (def.tokens || id === 'nyhalo') ? 'shop' : 'event'); });
   }
 
   /* --------------------------------------------------------------- mods */
@@ -1290,7 +1290,7 @@ const UI = (() => {
       : `<div class="buy-row ev" style="--ec:${ev ? ev.color : e.color}">${ic('token')}<p>${!ev ? 'Exclusive to an event.'
         : ev.back && ev.live ? `<b>${e.name} is back!</b> Trade ${e.tokenPrice} Sparks for it until New Year ends in <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b>. You have <b>${fmt(Meta.eventState().tokens)}</b> Sparks.`
         : ev.back && ev.upcoming ? `${e.name} returns to the shop in <b>New Year</b>, which starts in <b data-until="${ev.start}">${Meta.fmtLeft(ev.start - Date.now())}</b>.`
-        : ev.ny ? (ev.live ? `Keep the <b>12 Resolutions</b> in the New Year event to unlock Firework for good. It ends in <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b>.` : `Unlock Firework with the <b>12 Resolutions</b> of the New Year event, which starts in <b data-until="${ev.start}">${Meta.fmtLeft(ev.start - Date.now())}</b>.`)
+        : ev.ny ? (ev.live ? `Keep the <b>12 Resolutions</b> in the New Year event to unlock Firework, or buy it in the Spark Shop. It ends in <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b>.` : `Unlock Firework with the <b>12 Resolutions</b> of the New Year event, which starts in <b data-until="${ev.start}">${Meta.fmtLeft(ev.start - Date.now())}</b>.`)
         : ev.live ? `Exclusive to the <b>${ev.name}</b> event, live for <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b>. Earn tokens from event quests and Arena matches.`
         : ev.upcoming ? `Exclusive to the <b>${ev.name}</b> event, which starts in <b data-until="${ev.start}">${Meta.fmtLeft(ev.start - Date.now())}</b>.`
         : `Exclusive to the <b>${ev.name}</b> event, which has ended.`}</p>${ev && ev.live && ev.back ? `<button class="btn${Meta.eventState().tokens >= e.tokenPrice ? ' primary' : ''}" id="evBackBuy">${ic('spark')}<b>BUY · ${e.tokenPrice}</b></button>` : ''}${ev && ev.live ? `<button class="btn${ev.back ? '' : ' primary'}" id="goEvent"><b>${ev.back ? 'EARN SPARKS' : 'GO TO EVENT'}</b></button>` : ''}</div>`;
@@ -1409,16 +1409,20 @@ const UI = (() => {
 
   let hubTab = 'event';
   function openHub(tab) { if (tab) hubTab = tab; show('hub'); renderHub(); }
+  const hubHtml = () => hubTab === 'shop' ? sparkShopTab() : hubTab === 'event' ? eventTab() : hubTab === 'quests' ? questsTab() : ranksTab();
+  const hubDot = (tab, c) => tab === 'event' ? c.event : tab === 'shop' ? c.shop : c.daily;
   function renderHub() {
     const c = Meta.claimable();
+    $('hubTabs').querySelector('[data-tab="shop"]').classList.toggle('hidden', !Meta.newYearLive());
+    if (hubTab === 'shop' && !Meta.newYearLive()) hubTab = 'event';
     $('hubTabs').querySelectorAll('button').forEach(b => {
       b.classList.toggle('active', b.dataset.tab === hubTab);
       const dot = b.querySelector('.dot');
-      if (dot) dot.classList.toggle('hidden', !(b.dataset.tab === 'event' ? c.event : c.daily));
+      if (dot) dot.classList.toggle('hidden', !hubDot(b.dataset.tab, c));
       b.onclick = () => { Sfx.click(); hubTab = b.dataset.tab; renderHub(); };
     });
     const body = $('hubBody');
-    body.innerHTML = hubTab === 'event' ? eventTab() : hubTab === 'quests' ? questsTab() : ranksTab();
+    body.innerHTML = hubHtml();
     if (hubTab === 'ranks') loadLeaderboard();
     Icons.hydrate(body); Icons.hydrate($('hubTabs')); drawHatThumbs(body);
     document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
@@ -1542,10 +1546,7 @@ const UI = (() => {
   function newYearTab(st) {
     const ev = st.ev, R = st.res, el = ELEMENT_BY_ID.firework, B = ELEMENT_BY_ID[st.rerun.id], doneN = st.quests.filter(q => q.claimed).length;
     const sp = n => `<span class="tok-rw">${ic('spark')}<b>${n}</b></span>`;
-    const price = (n, attr) => `<button class="btn small${st.tokens >= n ? ' primary' : ''}" ${attr}>${ic('spark')}<b>${n}</b></button>`;
-    const shop = st.shop.map(it => `<div class="wfh-item ol${it.owned ? ' owned' : ''}"><span class="pv">${it.kind === 'hat' ? hatThumb(it.id, 52) : `<span class="sw" style="--c:${COLOUR_BY_ID[it.id].body}"></span>`}</span><b>${it.name.toUpperCase()}</b><small>${it.kind === 'hat' ? 'HAT' : 'COLOUR'}</small>
-        ${it.owned ? `<span class="own">${ic('check')}OWNED</span>` : price(it.cost, `data-wfbuy="${it.kind}:${it.id}"`)}</div>`).join('')
-      + `<div class="wfh-item ol cache"><span class="pv"><span class="q-ic gemc">${ic('gem')}</span></span><b>GEM CACHE</b><small>+${st.cache.gems} GEMS</small>${price(st.cache.cost, 'id="evCache"')}</div>`;
+    const sh = Meta.eventShop(), newIn = sh.wear.filter(c => !c.owned).length;
     const eqd = Save.loadout().includes('firework');
     const cta = R.owned ? `<button class="btn small${eqd ? '' : ' primary'}" id="nyView"><b>${eqd ? 'EQUIPPED' : 'VIEW FIREWORK'}</b></button>`
       : R.done ? `<button class="btn primary ny-unlock" id="nyClaim">${ic('fireworkUi')}<b>UNLOCK FIREWORK</b></button>` : '';
@@ -1566,8 +1567,10 @@ const UI = (() => {
             <div><b class="nys">${[1, 2, 3].map(k => `<span class="ic${k <= st.stars ? ' on' : ''}" data-icon="star"></span>`).join('')}</b><span>RUSH STARS</span></div>
             <div><b class="tk">${ic('spark')}${fmt(st.tokens)}</b><span>SPARKS</span></div>
           </div>
-          <div data-part="nyback"><div class="ny-back ol" style="--c:${B.color};--d:${B.deep}">${hex(B.id)}<div><small>IT'S BACK</small><b>${B.name.toUpperCase()}</b><p>Corrupt foes, cut and paste them, crash them.</p></div>
-            <div class="ny-bb">${st.rerun.owned ? `<span class="own">${ic('check')}OWNED</span>` : price(st.rerun.cost, 'id="nyBack"')}<button class="btn small" id="nyBackView"><b>VIEW</b></button></div></div></div>
+          <button class="ny-shopgo ol" id="nyShop" data-part="nyback" type="button">
+            <span class="pics">${hex(B.id)}${hex('firework')}${hatThumb('nyrocket', 40)}</span>
+            <span class="tx"><small>EVENT SHOP</small><b>SPARK SHOP</b><em>${sh.coll.ready ? 'Your collection reward is ready' : sh.deal && !sh.deal.owned ? `Today: ${sh.deal.name} for ${sh.deal.cost}` : st.rerun.owned ? `${newIn} left to collect` : 'Glitch is back'}</em></span>
+            <span class="go">${ic('shop')}<b>OPEN</b></span></button>
           <button class="btn primary wfh-play" id="nyPlay">${ic('play')}<b>PLAY MIDNIGHT RUSH</b></button>
         </div>
       </div>
@@ -1581,14 +1584,110 @@ const UI = (() => {
           <div class="quest-list" data-part="evq">${st.quests.map(q => questRow(q, sp(q.tokens), `data-evq="${q.i}"`)).join('')}</div>
           <p class="fine" data-part="evqn">${doneN}/${st.quests.length} claimed today · up to ${st.quests.reduce((t, q) => t + q.tokens, 0)} Sparks a day</p>
         </div>
+      </div>
+    </div>`;
+  }
+  /* ---------------- the Spark Shop: New Year's event shop, a tab of its own
+     A stall window shows whatever is selected (hats and colours are tried on together);
+     the shelves beside it only select, and the one BUY button sits under the window. */
+  const spark = { sel: 'element:glitch', colour: null, hat: null, stage: null };
+  function sparkItem(sh, key = spark.sel) {
+    if (key === 'cache:gems') return { kind: 'cache', id: 'gems', name: 'Gem Cache', cost: sh.cache.cost };
+    if (key === 'hat:' + sh.coll.hat) return { kind: 'hat', id: sh.coll.hat, name: HAT_BY_ID[sh.coll.hat].name, reward: true, owned: sh.coll.owned };
+    return [...sh.elements, ...sh.wear, ...sh.boosts].find(i => i.kind + ':' + i.id === key) || Object.assign({}, sh.elements[0]);
+  }
+  function sparkPick(key) {
+    const [kind, id] = key.split(':');
+    spark.sel = key;
+    if (kind === 'colour' || kind === 'hat') spark[kind] = id;
+  }
+  function sparkDetail(sh) {
+    const it = sparkItem(sh), el = it.kind === 'element' ? ELEMENT_BY_ID[it.id] : null, short = Math.max(0, (it.cost || 0) - sh.tokens), B = ITEM_BY_ID[it.id];
+    const kick = el ? (it.id === 'glitch' ? 'ELEMENT · BACK FOR JANUARY' : 'ELEMENT · NEW YEAR EXCLUSIVE') : it.reward ? 'COLLECTION REWARD' : it.kind === 'hat' ? 'HAT · NEW YEAR EXCLUSIVE' : it.kind === 'colour' ? 'COLOUR · NEW YEAR EXCLUSIVE' : it.kind === 'boost' ? `ONE-RUN BOOST · YOU HAVE ${it.n}` : 'GEMS';
+    const text = it.id === 'glitch' && el ? 'Corrupt foes until they crash, cut and paste them off the map, and trap them in error windows.'
+      : el ? `Rockets, lift-offs and a grand finale at midnight. ${it.owned ? '' : `Buy it here, or keep all 12 Resolutions to get it free (${sh.res.kept}/12).`}`
+      : it.reward ? `Own all ${sh.coll.total} colours and hats in this shop to earn it. You have ${sh.coll.have}.`
+      : it.kind === 'boost' ? `${B.desc}. Arm it in the Shop's Items tab before a run.` : it.kind === 'cache' ? `${sh.cache.gems} gems to spend anywhere in the game. Buy as many as you like.`
+      : it.kind === 'hat' ? 'Worn on your hero in every fight. Yours to keep.' : 'Your hero\'s body colour in every fight. Yours to keep.';
+    const worn = it.kind === 'hat' ? Cosmetics.hat() === it.id : it.kind === 'colour' && Cosmetics.colour().id === it.id;
+    const eq = el && Save.loadout().includes(it.id);
+    const main = it.reward && !it.owned ? `<button class="btn${sh.coll.ready ? ' primary' : ''}" id="spClaim" ${sh.coll.ready ? '' : 'disabled'}><b>${sh.coll.ready ? 'CLAIM REWARD' : `${sh.coll.have} OF ${sh.coll.total} COLLECTED`}</b></button>`
+      : it.owned ? (el ? `<button class="btn${eq ? '' : ' primary'}" id="spEquip" ${eq ? 'disabled' : ''}><b>${eq ? 'EQUIPPED' : 'EQUIP'}</b></button>` : `<button class="btn${worn ? '' : ' primary'}" id="spWear" ${worn ? 'disabled' : ''}><b>${worn ? 'WORN' : 'WEAR IT'}</b></button>`)
+      : it.id === 'firework' && sh.res.done ? `<button class="btn primary" id="nyClaim">${ic('fireworkUi')}<b>UNLOCK FREE</b></button>`
+      : `<button class="btn${short ? '' : ' primary'}" id="spBuy">${ic('spark')}<b>BUY · ${it.cost}</b>${it.deal ? `<s>${it.was}</s>` : ''}</button>`;
+    const days = Math.ceil(short / 105);
+    return `<div class="sp-det" data-part="spdet">
+      <div class="sp-hd"><div><small>${kick}</small><h3>${it.name.toUpperCase()}</h3></div>${it.deal && !it.owned ? '<span class="sp-off">-30% TODAY</span>' : ''}</div>
+      <p>${text}</p>
+      <div class="sp-btns">${main}${el ? `<button class="btn" id="spTry">${ic('play')}<b>TRY IT</b></button>` : ''}</div>
+      <p class="sp-need">${!it.owned && !it.reward && short && !(it.id === 'firework' && sh.res.done) ? `${ic('spark')}${short} more Sparks, about ${days} day${days > 1 ? 's' : ''} of quests` : ''}</p>
+    </div>`;
+  }
+  function sparkShopTab() {
+    const sh = Meta.eventShop();
+    const tag = it => it.owned ? `<span class="own">${ic('check')}OWNED</span>` : `<span class="pr${sh.tokens >= it.cost ? ' can' : ''}">${ic('spark')}${it.cost}${it.deal ? `<s>${it.was}</s>` : ''}</span>`;
+    const on = it => spark.sel === it.kind + ':' + it.id ? ' on' : '';
+    const pv = it => it.kind === 'hat' ? hatThumb(it.id, 52) : it.kind === 'colour' ? `<span class="sw" style="--c:${COLOUR_BY_ID[it.id].body}"></span>` : it.kind === 'boost' ? `<canvas data-item="${it.id}"></canvas>` : `<span class="q-ic gemc">${ic('gem')}</span>`;
+    const tile = it => `<button type="button" class="sp-tile ol${on(it)}${it.owned ? ' owned' : ''}${it.deal && !it.owned ? ' deal' : ''}" data-sp="${it.kind}:${it.id}">${it.deal && !it.owned ? '<i class="rib">-30%</i>' : ''}<span class="pv">${pv(it)}</span><b>${it.name.toUpperCase()}</b>${tag(it)}</button>`;
+    const els = sh.elements.map(it => { const e = ELEMENT_BY_ID[it.id]; return `<button type="button" class="sp-el ol${on(it)}" data-sp="element:${it.id}" style="--c:${e.color};--d:${e.deep}"><span class="em">${elementIcon(it.id)}</span><small>${it.id === 'glitch' ? 'BACK FOR JANUARY' : 'NEW ELEMENT'}</small><b>${it.name.toUpperCase()}</b>${it.id === 'firework' && !it.owned && sh.res.done ? '<span class="own">FREE TO UNLOCK</span>' : tag(it)}</button>`; }).join('');
+    const co = sh.coll, D = sh.deal;
+    const deal = D ? `<button type="button" class="sp-deal ol${on(D)}" data-sp="${D.kind}:${D.id}"><span class="pv">${pv(D)}</span><span class="tx"><small>DEAL OF THE DAY<span class="nw"> · NEW IN ${until(sh.refresh)}</span></small><b>${D.name.toUpperCase()}</b></span>${tag(D)}</button>` : '';
+    return `<div class="hub-grid event-tab wfh ny spk">
+      <div class="hub-col sp-left"><div class="sp-win ol">
+        <div class="sp-view"><canvas id="spStage" aria-label="Preview of the selected item"></canvas>
+          <div class="sp-sign"><b>SPARK SHOP</b><small>CLOSES IN <span data-until="${sh.ev.end}">${Meta.fmtLeft(sh.ev.end - Date.now())}</span></small></div>
+          <span class="sp-bal" data-part="spbal">${ic('spark')}<b>${fmt(sh.tokens)}</b></span></div>
+        ${sparkDetail(sh)}</div></div>
+      <div class="hub-col sp-shelves" data-part="spshelf">
+        <div class="sp-els">${els}</div>
+        ${deal}
+        <div class="card panel ol wfh-panel sp-coll-card">
+          <div class="panel-head"><h4>${ic('crown')}WEAR IT</h4><small>${co.have}/${co.total} COLLECTED</small></div>
+          <button type="button" class="sp-coll${co.ready ? ' ready' : ''}${spark.sel === 'hat:' + co.hat ? ' on' : ''}" data-sp="hat:${co.hat}"><span class="pv">${hatThumb(co.hat, 44)}</span><span class="tx"><b>${co.owned ? 'COLLECTION COMPLETE' : co.ready ? 'CLAIM YOUR SPARKLER HALO' : `COLLECT ALL ${co.total} FOR THE SPARKLER HALO`}</b><i class="segs">${sh.wear.map((w, i) => `<i class="${i < co.have ? 'on' : ''}"></i>`).join('')}</i></span></button>
+          <div class="sp-grid">${sh.wear.map(tile).join('')}</div>
+        </div>
         <div class="card panel ol wfh-panel">
-          <div class="panel-head"><h4>${ic('shop')}SPARK SHOP</h4><small>YOURS TO KEEP</small></div>
-          <div data-part="shop">
-          <div class="wfh-shop">${shop}</div></div>
-          <p class="fine">Sparks come only from New Year quests and fade when the event ends.</p>
+          <div class="panel-head"><h4>${ic('bolt')}BOOSTS AND GEMS</h4><small>BUY ANY NUMBER</small></div>
+          <div class="sp-grid">${sh.boosts.map(tile).join('')}${tile({ kind: 'cache', id: 'gems', name: `${sh.cache.gems} Gems`, cost: sh.cache.cost })}</div>
+          <p class="fine">Sparks come only from New Year quests and fade when the event ends. Everything you buy is yours to keep.</p>
         </div>
       </div>
     </div>`;
+  }
+  // after a pick or a purchase: the window keeps playing, everything around it updates in place
+  function refreshSpark() {
+    const body = $('hubBody'), sc = body.querySelector('.sp-shelves'), top = sc ? sc.scrollTop : 0;
+    softRefreshHub();
+    const n = body.querySelector('.sp-shelves'); if (n) n.scrollTop = top;
+  }
+  function bindSpark(body, on) {
+    const cv = body.querySelector('#spStage');
+    if (!cv) return;
+    paintItems(body);
+    if (!cv.dataset.on) {
+      cv.dataset.on = 1;
+      spark.stage = sparkStage(cv, () => { const [kind, id] = spark.sel.split(':'); return { kind, id, colour: spark.colour || Cosmetics.colour().id, hat: spark.hat || Cosmetics.hat(), accent: (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color, glow: kind === 'boost' ? ITEM_BY_ID[id].color : kind === 'cache' ? '#6fe6ff' : null }; });
+    }
+    on('[data-sp]', b => { Sfx.click(); sparkPick(b.dataset.sp); refreshSpark(); });
+    const done = name => { Sfx.unlock(); spark.stage && spark.stage.cheer(); toast(name); refreshSpark(); };
+    const equipEl = id => { const l = Save.loadout(); if (l.length >= 3) l.shift(); l.push(id); Save.setLoadout(l); applyAccentTheme(); };
+    on('#spBuy', () => {
+      const sh = Meta.eventShop(); if (!sh) { renderHub(); return; }
+      const it = sparkItem(sh);
+      if (it.cost > sh.tokens) { Sfx.denied(); toast(`NEED ${it.cost - sh.tokens} MORE SPARKS`); return; }
+      if (it.kind === 'element') {
+        if (!Meta.buyEventElement(it.id)) return;
+        if (Save.loadout().length < 3) equipEl(it.id);
+        if (it.id === 'firework') NYCine.unlock(() => { toast('FIREWORK IS YOURS'); if (current === 'hub') renderHub(); }, true);
+        else done('GLITCH IS YOURS');
+      } else if (it.kind === 'boost') { if (Meta.buyBoost(it.id)) done(`PURCHASED ${it.name.toUpperCase()}`); }
+      else if (it.kind === 'cache') { if (Meta.buyCache()) done(`YOU GOT ${sh.cache.gems} GEMS`); }
+      else if (Meta.buyEventCosmetic(it.kind, it.id)) { Cosmetics.equip(it.kind, it.id); done(`PURCHASED ${it.name.toUpperCase()}`); }
+    });
+    on('#spClaim', () => { if (Meta.claimCollection()) { const h = spark.sel.split(':')[1]; Cosmetics.equip('hat', h); done('COLLECTION COMPLETE'); } });
+    on('#spWear', () => { const [kind, id] = spark.sel.split(':'); if (Cosmetics.equip(kind, id)) { Sfx.click(); refreshSpark(); } });
+    on('#spEquip', () => { const id = spark.sel.split(':')[1]; Sfx.click(); equipEl(id); toast(`${NAME(id)} EQUIPPED`); refreshSpark(); });
+    on('#spTry', () => { Sfx.click(); previewFrom = 'hub'; openPreview(ELEMENT_BY_ID[spark.sel.split(':')[1]]); });
   }
   // the returning element, bought with event tokens (from the Event tab or its own page in the Shop)
   function buyBack() {
@@ -1748,13 +1847,13 @@ const UI = (() => {
   }
   function softRefreshHub() {
     const body = $('hubBody'), tmp = document.createElement('div');
-    tmp.innerHTML = hubTab === 'event' ? eventTab() : hubTab === 'quests' ? questsTab() : ranksTab();
+    tmp.innerHTML = hubHtml();
     const fresh = [...tmp.querySelectorAll('[data-part]')];
     if (!fresh.length || fresh.some(n => !body.querySelector(`[data-part="${n.dataset.part}"]`))) { renderHub(); return; }
     for (const n of fresh) body.querySelector(`[data-part="${n.dataset.part}"]`).replaceWith(n);
     Icons.hydrate(body); drawHatThumbs(body);
     const c = Meta.claimable();
-    $('hubTabs').querySelectorAll('button').forEach(b => { const dot = b.querySelector('.dot'); if (dot) dot.classList.toggle('hidden', !(b.dataset.tab === 'event' ? c.event : c.daily)); });
+    $('hubTabs').querySelectorAll('button').forEach(b => { const dot = b.querySelector('.dot'); if (dot) dot.classList.toggle('hidden', !hubDot(b.dataset.tab, c)); });
     document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
     bindHub(body);
     fitScreen();
@@ -1769,8 +1868,8 @@ const UI = (() => {
     on('#nyView', () => { Sfx.click(); codexSel = 'firework'; openCodex(); });
     on('#nyPreview', () => { Sfx.click(); previewFrom = 'hub'; openPreview(ELEMENT_BY_ID.firework); });
     on('#nyWatch', () => { Sfx.click(); const e = Meta.newYearLive(); if (e) NYCine.intro(e.year, () => {}); });
-    on('#nyBack', () => { if (buyBack()) renderHub(); });
-    on('#nyBackView', () => { Sfx.click(); codexSel = 'glitch'; openCodex(); });
+    on('#nyShop', () => { Sfx.click(); hubTab = 'shop'; renderHub(); });
+    bindSpark(body, on);
     on('[data-evq]', b => { const n = Meta.claimEvent(+b.dataset.evq); if (n) { Sfx.pickup(); toast(`YOU GOT ${n} ${tokenName()}`); softRefreshHub(); } });
     on('[data-swap]', b => { Sfx.click(); b.disabled = true; Platform.rewarded(ok => {
       if (ok && Meta.rerollDaily(+b.dataset.swap)) { Sfx.pickup(); toast('QUEST SWAPPED'); renderHub(); }

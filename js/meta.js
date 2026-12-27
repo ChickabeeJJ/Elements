@@ -296,8 +296,8 @@ const Meta = (() => {
     return q.tokens;
   }
   // the element the live event's tokens buy: its own, or the one returning for a rerun
-  function buyEventElement() {
-    const ev = syncEvent(), el = ev && ELEMENT_BY_ID[ev.rerun || ev.element];
+  function buyEventElement(id) {
+    const ev = syncEvent(), el = ev && ELEMENT_BY_ID[id && (id === ev.element || id === ev.rerun) ? id : ev.rerun || ev.element];
     if (!el) return false;
     const s = Save.data.event;
     if (Save.elementOpen(el.id) || s.tokens < el.tokenPrice) return false;
@@ -310,10 +310,51 @@ const Meta = (() => {
     if (!ev) return false;
     const def = kind === 'hat' ? HAT_BY_ID[id] : COLOUR_BY_ID[id];
     const s = Save.data.event;
-    if (!def || def.event !== ev.kind || !def.tokens || (kind === 'hat' ? Cosmetics.ownsHat(id) : Cosmetics.ownsColour(id)) || s.tokens < def.tokens) return false;
-    s.tokens -= def.tokens;
+    if (!def || def.event !== ev.kind || !def.tokens || (kind === 'hat' ? Cosmetics.ownsHat(id) : Cosmetics.ownsColour(id)) || s.tokens < eventPrice(kind, id)) return false;
+    s.tokens -= eventPrice(kind, id);
     Cosmetics.grant(kind, id);
     return true;
+  }
+  /* ---------------------------------------------- the Spark Shop (New Year's event shop)
+     Both elements, everything to wear, boosts and gems, all for Sparks. One item to wear is 30%
+     off each day; it is picked once a day from what the player doesn't own yet. Owning every
+     colour and hat it sells earns one more hat. */
+  const DEAL_OFF = 0.3, COLLECT_HAT = 'nyhalo';
+  function shopDeal() {
+    const ev = syncEvent(), s = Save.data.event;
+    if (!ev || ev.kind !== 'newyear') return null;
+    if (!s.deal || s.deal.day !== today()) {
+      const last = s.deal, left = eventCosmetics('newyear').filter(c => !c.owned), other = left.filter(c => !last || c.id !== last.id), c = pick(other.length ? other : left);
+      s.deal = { day: today(), kind: c ? c.kind : '', id: c ? c.id : '' }; Save.save();
+    }
+    return s.deal.id ? s.deal : null;
+  }
+  function eventPrice(kind, id) {
+    const def = kind === 'hat' ? HAT_BY_ID[id] : COLOUR_BY_ID[id], d = shopDeal();
+    return d && d.kind === kind && d.id === id ? Math.round(def.tokens * (1 - DEAL_OFF) / 5) * 5 : def.tokens;
+  }
+  const boostPrice = it => Math.round(it.price * 0.55 / 5) * 5;
+  function eventShop() {
+    const st = eventState();
+    if (!st || st.ev.kind !== 'newyear') return null;
+    const d = shopDeal(), wear = st.shop.map(c => Object.assign({}, c, { was: c.cost, cost: eventPrice(c.kind, c.id), deal: !!d && d.kind === c.kind && d.id === c.id }));
+    const have = wear.filter(c => c.owned).length;
+    return {
+      ev: st.ev, tokens: st.tokens, refresh: st.refresh, res: st.res, cache: CACHE, wear, deal: wear.find(c => c.deal) || null,
+      elements: [st.ev.rerun, st.ev.element].map(id => ({ kind: 'element', id, name: ELEMENT_BY_ID[id].name, cost: ELEMENT_BY_ID[id].tokenPrice, owned: Save.elementOpen(id) })),
+      boosts: ITEMS.map(it => ({ kind: 'boost', id: it.id, name: it.name, cost: boostPrice(it), n: Cosmetics.count(it.id) })),
+      coll: { have, total: wear.length, hat: COLLECT_HAT, owned: Cosmetics.ownsHat(COLLECT_HAT), ready: have === wear.length && !Cosmetics.ownsHat(COLLECT_HAT) },
+    };
+  }
+  function buyBoost(id) {
+    const it = ITEM_BY_ID[id], ev = syncEvent(), s = Save.data.event;
+    if (!it || !ev || ev.kind !== 'newyear' || s.tokens < boostPrice(it)) return false;
+    s.tokens -= boostPrice(it); Save.data.items.n[id] = (Save.data.items.n[id] || 0) + 1; Save.save();
+    return true;
+  }
+  function claimCollection() {
+    const sh = eventShop();
+    return !!(sh && sh.coll.ready && Cosmetics.grant('hat', COLLECT_HAT));
   }
   function buyCache() {
     const s = Save.data.event;
@@ -412,7 +453,7 @@ const Meta = (() => {
     const d = dailyState(), e = eventState();
     return {
       daily: d.list.filter(q => q.done && !q.claimed).length + (d.bonusReady ? 1 : 0) + (streakState().ready ? 1 : 0),
-      event: e ? e.quests.filter(q => q.done && !q.claimed).length + (e.ev.kind === 'element' && !e.owned && e.tokens >= e.price ? 1 : 0) + (e.res && e.res.done && !e.res.owned ? 1 : 0) : 0,
+      shop: (() => { const s = eventShop(); return s && s.coll.ready ? 1 : 0; })(), event: e ? e.quests.filter(q => q.done && !q.claimed).length + (e.ev.kind === 'element' && !e.owned && e.tokens >= e.price ? 1 : 0) + (e.res && e.res.done && !e.res.owned ? 1 : 0) : 0,
     };
   }
 
@@ -513,7 +554,7 @@ const Meta = (() => {
 
   return {
     TIERS, EVENTS, tierOf, makeRival, findMatch, recordDuel, seasonOf, syncSeason, takeSeasonSummary,
-    track, claimDaily, claimBonus, dailyState, rerollDaily, takeStreak, streakState, eventState, claimEvent, buyEventElement, buyEventCosmetic, buyCache, elementEvent, liveEvent, santaState, claimSanta, resolutions, claimFirework, recordRush, newYearLive: nyLive,
+    track, claimDaily, claimBonus, dailyState, rerollDaily, takeStreak, streakState, eventState, claimEvent, buyEventElement, buyEventCosmetic, buyCache, elementEvent, liveEvent, santaState, claimSanta, eventShop, buyBoost, claimCollection, resolutions, claimFirework, recordRush, newYearLive: nyLive,
     winterLive: () => { const e = liveEvent(); return !!(e && e.kind === 'winterfest'); },
     claimable, fmtLeft, onNotify: cb => listeners.push(cb), questText,
   };

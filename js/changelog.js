@@ -8,9 +8,9 @@ const CHANGELOG = [
   { v: '3.2', date: '2027-01-01', title: 'New Year', tag: 'event', items: [
     'The <b>New Year</b> event runs every year from 1 to 31 January, and opens with a midnight countdown over a brand-new night city.',
     'New exclusive element, <b>Firework</b>: rockets that burst on impact, Lift Off to blast foes into the sky, and Midnight, a grand finale of twelve shells. Keep the <b>12 Resolutions</b> to unlock it for good.',
-    '<b>Glitch is back</b> for January. Buy it with Sparks in the Spark Shop, or on its own page in the Shop.',
+    'The <b>Spark Shop</b>: a full event shop with a live preview window. <b>Glitch is back</b>, Firework is on sale too, plus a daily deal, boosts and gems.',
     '<b>Midnight Rush</b>: survive 60 seconds under the clock tower. Ring outs score double, and so does everything in the last ten seconds.',
-    'New Year exclusives: three colours, the Year Glasses, the Rocket Hat and the Midnight Topper.',
+    'Eleven New Year exclusives to wear: five colours and six hats. Collect everything in the Spark Shop to earn the Sparkler Halo.',
   ] },
   { v: '3.1', date: '2026-12-21', title: "Santa's Sleigh", tag: 'event', items: [
     'New Winterfest special quest, <b>Santa\'s Sleigh</b>, live 24-31 December: clear 3 Winterfest stages, ring out 20 foes and defeat 50 foes to unlock the exclusive <b>Santa</b> element for good.',

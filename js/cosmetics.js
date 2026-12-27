@@ -29,7 +29,9 @@ const COLOURS = [
   // New Year exclusives (Spark Shop)
   { id: 'champagne', name: 'Champagne', body: '#f2d98c', event: 'newyear', tokens: 160 },
   { id: 'confetti', name: 'Confetti Pink', body: '#ff6fae', event: 'newyear', tokens: 160 },
+  { id: 'silver', name: 'Disco Silver', body: '#c3cde6', event: 'newyear', tokens: 180, glow: '#eaf0ff' },
   { id: 'midnight', name: 'Midnight', body: '#31408f', event: 'newyear', tokens: 220, glow: '#8fa2ff' },
+  { id: 'aurora', name: 'Aurora', body: '#58dfae', event: 'newyear', tokens: 220, glow: '#8affd8' },
 ];
 
 const HATS = [
@@ -47,10 +49,13 @@ const HATS = [
   { id: 'tophat', name: 'Frosty Top Hat', event: 'winterfest', how: 'Clear Winterfest stage 15' },
   { id: 'santa', name: 'Festive Hat', event: 'winterfest', how: 'Clear Winterfest stage 20' },
   { id: 'beanie', name: 'Pom Beanie', event: 'winterfest', tokens: 240 },
-  // New Year exclusives: two in the Spark Shop, one for a three-star Midnight Rush
+  // New Year exclusives: four in the Spark Shop, one for a three-star Midnight Rush, one for owning everything the Spark Shop sells to wear
   { id: 'nyglasses', name: 'Year Glasses', event: 'newyear', tokens: 200 },
+  { id: 'nydisco', name: 'Disco Ball', event: 'newyear', tokens: 260 },
   { id: 'nyrocket', name: 'Rocket Hat', event: 'newyear', tokens: 280 },
+  { id: 'nycrown', name: 'Firework Crown', event: 'newyear', tokens: 320 },
   { id: 'nytopper', name: 'Midnight Topper', event: 'newyear', how: 'Earn 3 stars in Midnight Rush' },
+  { id: 'nyhalo', name: 'Sparkler Halo', event: 'newyear', how: 'Collect every colour and hat in the Spark Shop' },
 ];
 
 // one-run boosts: arm up to two, they are used up when the next stage, Endless run or
@@ -277,6 +282,57 @@ const Cosmetics = (() => {
         for (let k = 0; k < 5; k++) { const a = k * 1.257 + time * 9, l = hr * (0.18 + 0.1 * Math.abs(Math.sin(time * 17 + k * 2))); ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex + Math.cos(a) * l, ey + Math.sin(a) * l); ctx.stroke(); }
         ctx.fillStyle = '#ff9a3d'; ctx.beginPath(); ctx.arc(ex, ey, hr * 0.09, 0, TAU); ctx.fill();
         ctx.restore();
+        break;
+      }
+      case 'nydisco': {
+        // a mirror ball balanced on a silver band, its tiles catching coloured light as it turns
+        const r = hr * 0.72, cy = top - r * 0.72, spin = time * 0.5;
+        headband(ctx, x, top, hr, hr * 0.6, hr * 0.03, hr * 0.17, '#8b98bd');
+        ctx.fillStyle = '#5c678c'; ctx.beginPath(); ctx.roundRect(x - hr * 0.22, top - hr * 0.16, hr * 0.44, hr * 0.24, hr * 0.06); ctx.fill();
+        ctx.save(); ctx.beginPath(); ctx.arc(x, cy, r, 0, TAU);
+        ctx.fillStyle = shade(ctx, 0, cy - r, cy + r, '#eef3ff', '#6f7ca6'); ctx.fill(); ctx.clip();
+        const cols = ['#ff7ab8', '#7fe0ff', '#ffe27a', '#b79bff'];
+        for (let j = -3; j <= 3; j++) for (let i = 0; i < 12; i++) {
+          const a = i / 12 * TAU + spin, z = Math.cos(a); if (z < 0) continue;
+          const q = Math.cos(j / 3.6 * 1.45), tw = Math.sin(time * 2.2 + i * 1.9 + j * 2.7);
+          if (tw < 0.55) continue;
+          ctx.globalAlpha = (tw - 0.55) * 2; ctx.fillStyle = tw > 0.9 ? '#ffffff' : cols[(i + j + 8) % 4];
+          ctx.fillRect(x + Math.sin(a) * r * q - r * 0.11 * z, cy + Math.sin(j / 3.6 * 1.45) * r - r * 0.12, r * 0.24 * z + 0.3, r * 0.25);
+        }
+        ctx.globalAlpha = 1; ctx.strokeStyle = 'rgba(48,58,96,0.5)'; ctx.lineWidth = hr * 0.035;
+        for (let j = -3; j <= 3; j++) { const y1 = cy + Math.sin((j + 0.5) / 3.6 * 1.45) * r; ctx.beginPath(); ctx.moveTo(x - r, y1); ctx.lineTo(x + r, y1); ctx.stroke(); }
+        for (let i = 0; i < 6; i++) { const sn = Math.sin(((i / 6 * Math.PI + spin) % Math.PI) - Math.PI / 2); ctx.beginPath(); ctx.ellipse(x, cy, Math.abs(sn) * r, r, 0, sn > 0 ? -Math.PI / 2 : Math.PI / 2, sn > 0 ? Math.PI / 2 : Math.PI * 1.5); ctx.stroke(); }
+        ctx.restore();
+        ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.ellipse(x - r * 0.38, cy - r * 0.42, r * 0.17, r * 0.1, -0.7, 0, TAU); ctx.fill();
+        break;
+      }
+      case 'nycrown': {
+        // five little bursts on gold stems
+        const by = top + hr * 0.4, cols = ['#7fe0ff', '#ff7ab8', '#ffe27a', '#ff7ab8', '#7fe0ff'];
+        for (let i = 0; i < 5; i++) {
+          const u = i - 2, bx = x + u * hr * 0.36, ex = x + u * hr * 0.6, ey = by - hr * (1.42 - Math.abs(u) * 0.24), r = hr * (0.34 - Math.abs(u) * 0.035) * (1 + 0.1 * Math.sin(time * 4 + i * 1.7));
+          ctx.strokeStyle = '#ffd15c'; ctx.lineWidth = hr * 0.1; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(bx, by - hr * 0.1); ctx.quadraticCurveTo(bx, ey + hr * 0.4, ex, ey); ctx.stroke();
+          ctx.strokeStyle = cols[i]; ctx.lineWidth = hr * 0.09;
+          for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + i * 0.3 + Math.sin(time + i) * 0.15; ctx.beginPath(); ctx.moveTo(ex + Math.cos(a) * r * 0.42, ey + Math.sin(a) * r * 0.42); ctx.lineTo(ex + Math.cos(a) * r, ey + Math.sin(a) * r); ctx.stroke(); }
+          ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.arc(ex, ey, hr * 0.09, 0, TAU); ctx.fill();
+        }
+        headband(ctx, x, top, hr, hr * 0.62, hr * 0.03, hr * 0.24, '#ffc93c'); ctx.stroke();
+        for (const u of [-0.62, 0, 0.62]) { ctx.fillStyle = u ? '#7fe0ff' : '#ff5f8f'; ctx.beginPath(); ctx.arc(x + u * hr, top + hr * (u ? 0.13 : -0.02), hr * 0.09, 0, TAU); ctx.fill(); }
+        break;
+      }
+      case 'nyhalo': {
+        // a ring of burning sparklers: the reward for the whole Spark Shop collection
+        const cy = top - hr * 0.46 + Math.sin(time * 2) * hr * 0.05, rx = hr * 1.12, ry = hr * 0.32;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, '#ffb347', x, cy, hr * 1.9, 0.3); ctx.restore();
+        ctx.strokeStyle = '#ffcf5a'; ctx.lineWidth = hr * 0.15; ctx.beginPath(); ctx.ellipse(x, cy, rx, ry, 0, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = '#fff6d8'; ctx.lineWidth = hr * 0.05; ctx.beginPath(); ctx.ellipse(x, cy, rx, ry, 0, 0, TAU); ctx.stroke();
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 6; i++) {
+          const a = i / 6 * TAU + time * 1.3, sx = x + Math.cos(a) * rx, sy = cy + Math.sin(a) * ry;
+          ctx.strokeStyle = i % 2 ? '#fff3c0' : '#ffb347'; ctx.lineWidth = hr * 0.055;
+          for (let k = 0; k < 6; k++) { const b = k * 1.05 + time * 7 + i, l = hr * (0.13 + 0.15 * Math.abs(Math.sin(time * 13 + k * 2.3 + i))); ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.cos(b) * l, sy + Math.sin(b) * l); ctx.stroke(); }
+          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(sx, sy, hr * 0.075, 0, TAU); ctx.fill();
+        }
         break;
       }
       case 'nytopper': {

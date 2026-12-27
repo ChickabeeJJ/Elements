@@ -495,11 +495,11 @@ const NYCine = (() => {
   }
 
   /* ---------------- the twelfth hour: the Firework element is yours */
-  function unlock(done) {
+  function unlock(done, bought) {
     if (reduced()) { done(); return; }
     const cue = [], T = 3.2, E = ELEMENT_BY_ID.firework;
     for (let i = 0; i < 12; i++) cue.push([0.5 + i * 0.2 - i * i * 0.004, S => { S.hour = i + 1; S.hourT = 0; Sfx.nyTick(i % 2); }]);
-    cue.push([0.3, S => S.caption('TWELVE RESOLUTIONS', 'Every one of them kept')]);
+    cue.push([0.3, S => (bought ? S.caption('FROM THE SPARK SHOP', 'The sky is yours') : S.caption('TWELVE RESOLUTIONS', 'Every one of them kept'))]);
     cue.push([T - 0.25, S => S.caption()]);
     cue.push([T, S => {
       S.flash = 0.75; S.shake = 14; S.open = 0; Sfx.nyChime(0); Sfx.nyBoom(1.3); Sfx.nyCrackle();
@@ -545,3 +545,82 @@ const NYCine = (() => {
   }
   return { intro, unlock, get busy() { return busy; } };
 })();
+
+/* --------------------------------------------------------- Spark Shop stage
+   The shop's front window: a market stall by the lake with the selected item on show.
+   `get()` returns { kind, id, colour, hat, accent }. Returns { cheer() } for a purchase. */
+function sparkStage(cv, get) {
+  const c = cv.getContext('2d'), show = new FireworkShow(), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let w = 0, h = 0, d = 1, bg = null, last = 0, t = 0, wait = 0.4, shot = 0, key = '', pop = 0;
+  const K = 0.42;
+  const size = () => {
+    w = cv.clientWidth || 400; h = cv.clientHeight || 240; d = Math.min(2, devicePixelRatio || 1);
+    cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+    bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height;
+    const g = bg.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+    const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#070b26'); sky.addColorStop(0.6, '#1f2560'); sky.addColorStop(1, '#5a4390'); g.fillStyle = sky; g.fillRect(0, 0, w, h);
+    const rng = mulberry32(77); g.fillStyle = '#fff';
+    for (let i = 0; i < 60; i++) { g.globalAlpha = 0.2 + rng() * 0.5; g.fillRect(rng() * w, rng() * h * 0.6, 1.3, 1.3); } g.globalAlpha = 1;
+    aw.n = Math.max(9, Math.round(w / 34)) | 1; aw.h = clamp(h * 0.1, 14, 34); aw.low = aw.h * 0.72 + w / aw.n / 2 + 12;
+    const fl = h * 0.86;
+    for (let i = 0; i * 34 < w + 34; i++) {   // rooftops across the water
+      const bh = 24 + rng() * h * 0.2, bx = i * 34 - 6; g.fillStyle = '#141a45'; g.fillRect(bx, fl - bh, 32, bh); if (rng() > 0.5) { g.beginPath(); g.moveTo(bx - 2, fl - bh); g.lineTo(bx + 16, fl - bh - 14); g.lineTo(bx + 34, fl - bh); g.fill(); }
+      g.fillStyle = '#ffcf7a'; for (let k = 0; k < 5; k++) if (rng() > 0.45) { g.globalAlpha = 0.35 + rng() * 0.5; g.fillRect(bx + 6 + (k % 3) * 8, fl - bh + 8 + Math.floor(k / 3) * 11, 3.5, 5); } g.globalAlpha = 1;
+    }
+    g.fillStyle = '#231b46'; g.fillRect(0, fl, w, h - fl); g.fillStyle = '#ffd15c'; g.globalAlpha = 0.5; g.fillRect(0, fl, w, 1.5); g.globalAlpha = 1;
+    g.fillStyle = 'rgba(255,255,255,0.05)'; for (let i = 0; i < 9; i++) g.fillRect(i / 9 * w, fl + 2, 1.5, h);
+  };
+  const aw = { n: 7, h: 20, low: 40 };   // the awning's size; everything on show stays below `low`
+  // the stall's roof: a scalloped awning with a string of bulbs, over everything on show
+  const awning = () => {
+    const n = aw.n, sw = w / n, ah = aw.h;
+    c.fillStyle = 'rgba(4,6,20,0.35)'; c.fillRect(0, 0, w, ah + 9);
+    for (let i = 0; i < n; i++) {
+      c.fillStyle = i % 2 ? '#fff1d0' : '#d8405f'; c.beginPath(); c.moveTo(i * sw, 0); c.lineTo((i + 1) * sw + 0.5, 0); c.lineTo((i + 1) * sw + 0.5, ah * 0.72); c.arc((i + 0.5) * sw, ah * 0.72, sw / 2, 0, Math.PI); c.closePath(); c.fill();
+    }
+    const sg = c.createLinearGradient(0, 0, 0, ah * 1.4); sg.addColorStop(0, 'rgba(8,8,32,0.45)'); sg.addColorStop(0.6, 'rgba(8,8,32,0)'); c.fillStyle = sg; c.fillRect(0, 0, w, ah * 1.4);
+    for (let i = 0; i < n; i++) {
+      const x = (i + 0.5) * sw, y = ah * 0.72 + sw / 2 + 7, on = still ? 1 : 0.55 + 0.45 * Math.sin(t * 2.4 + i * 1.6), col = NY_COLS[i % NY_COLS.length];
+      c.globalCompositeOperation = 'lighter'; Glow.draw(c, col, x, y, 16, 0.75 * on); c.globalCompositeOperation = 'source-over'; c.fillStyle = mixHex(col, '#ffffff', 0.5 * on); c.beginPath(); c.arc(x, y, 3.1, 0, TAU); c.fill();
+    }
+  };
+  const gem = (x, y, r) => {
+    c.save(); c.translate(x, y); c.scale(r, r);
+    for (const [col, p] of [['#59d8f0', [-1, -0.3, -0.5, -0.8, 0.5, -0.8, 1, -0.3, 0, 1]], ['#a5f3ff', [-0.5, -0.8, 0.5, -0.8, 0.34, -0.3, -0.34, -0.3]], ['#2fa9cf', [0.34, -0.3, 1, -0.3, 0, 1]], ['#7fe9fa', [-0.34, -0.3, 0.34, -0.3, 0, 1]]]) { c.fillStyle = col; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); }
+    c.restore();
+  };
+  const frame = now => {
+    if (!cv.isConnected) return;
+    requestAnimationFrame(frame);
+    if (cv.offsetParent === null) return;
+    if (Math.abs(cv.clientWidth - w) > 1 || Math.abs(cv.clientHeight - h) > 1) size();
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; last = now; if (!still) t += dt;
+    const o = get(), k2 = o.kind + o.id; if (k2 !== key) { key = k2; pop = 0; shot = 0.3; } pop = Math.min(1, pop + dt * 4.5);
+    const fl = h * 0.9, cx = w / 2, el = o.kind === 'element' ? ELEMENT_BY_ID[o.id] : null, s = Math.min(w / 120, (fl - aw.low) / 152);
+    if (!still) { wait -= dt; if (wait <= 0) { wait = rand(1.1, 2.4); const x = w / K * (Math.random() < 0.5 ? rand(0.06, 0.28) : rand(0.72, 0.94)); show.launch(x, fl / K, x + rand(-20, 20), h / K * rand(0.28, 0.5), { dur: 0.8, size: rand(50, 85), dense: 0.6, soft: true }); } }
+    if (o.id === 'firework' && !still) { shot -= dt; if (shot <= 0) { shot = 0.85; const x = cx / K + rand(-1, 1) * w / K * 0.3; show.launch(cx / K + 34 * s, (fl - 62 * s) / K, x, h / K * rand(0.26, 0.42), { dur: 0.42, size: rand(70, 115), dense: 0.9 }); } }
+    show.update(dt);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(bg, 0, 0);
+    c.setTransform(d * K, 0, 0, d * K, 0, 0); show.draw(c, 0.9);
+    c.setTransform(d, 0, 0, d, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    const acc = el ? el.color : o.glow || '#ffd15c', q = easeOutBack(pop);
+    // a lit round plinth
+    c.globalCompositeOperation = 'lighter'; Glow.draw(c, acc, cx, fl - 46 * s, 105 * s, 0.4); c.globalCompositeOperation = 'source-over';
+    c.fillStyle = '#120f2c'; c.beginPath(); c.ellipse(cx, fl + 5, 58 * s, 10 * s, 0, 0, TAU); c.fill();
+    c.fillStyle = '#3a2f68'; c.beginPath(); c.ellipse(cx, fl + 1, 56 * s, 9 * s, 0, 0, TAU); c.fill(); c.strokeStyle = acc; c.lineWidth = 1.6; c.stroke();
+    if (o.kind === 'boost') { c.save(); c.translate(cx, fl - 56 * s + Math.sin(t * 1.8) * 3 * s); c.scale(q, q); Cosmetics.drawItem(c, o.id, 0, 0, 44 * s, t); c.restore(); }
+    else if (o.kind === 'cache') { for (const [x, y, r, a] of [[-26, 18, 15, -0.3], [27, 19, 14, 0.35], [0, 0, 25, 0]]) { c.save(); c.translate(cx + x * s, fl - (44 - y) * s + Math.sin(t * 1.8 + x) * 2.5 * s); c.rotate(a + Math.sin(t + x) * 0.05); gem(0, 0, r * s * q); c.restore(); } }
+    else { c.save(); c.translate(cx, fl); c.scale(0.92 + 0.08 * q, 0.92 + 0.08 * q); Cosmetics.drawMannequin(c, 0, 0, s, o.colour, o.hat, t, el ? el.color : o.accent); c.restore(); }
+    if (o.id === 'glitch' && !still) {
+      // its own artwork breaks: slices of the picture slip sideways and pixels fall out
+      const beat = Math.floor(t * 9), g = mulberry32(beat * 31 + 5), hit = g() > 0.45;
+      if (hit) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); for (let i = 0; i < 4; i++) { const sy = (fl - 112 * s + g() * 108 * s) * d, sh = (3 + g() * 11) * s * d, x0 = Math.max(0, (cx - 50 * s) * d), sw = Math.min(cv.width - x0, 100 * s * d); if (sy < 0) continue; c.drawImage(cv, x0, sy, sw, sh, x0 + (g() - 0.5) * 26 * s * d, sy, sw, sh); } c.restore(); }
+      for (let i = 0; i < 9; i++) { const a = g() * TAU, r = (34 + g() * 30) * s, z = (3 + g() * 7) * s; c.globalAlpha = 0.5 + g() * 0.5; c.fillStyle = ['#ff4fd8', '#4ff0ff', '#ffffff'][i % 3]; c.fillRect(cx + Math.cos(a) * r, fl - 56 * s + Math.sin(a) * r * 0.95, z * (1 + g() * 2), z * 0.6); } c.globalAlpha = 1;
+    }
+    awning();
+  };
+  size();
+  if (still) { for (const u of [0.14, 0.85]) show.burst(w / K * u, h / K * 0.36, { size: 80 }); show.update(0.4); show.update = () => {}; }
+  requestAnimationFrame(frame);
+  return { cheer() { if (still) return; for (let i = 0; i < 6; i++) show.launch(w / K * (0.2 + i * 0.12), h / K, w / K * (0.1 + i * 0.16), h / K * rand(0.28, 0.5), { dur: 0.4, delay: i * 0.07, size: rand(80, 120), onBurst: i % 2 ? null : () => Sfx.nyBoom(0.4) }); } };
+}
