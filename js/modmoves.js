@@ -291,3 +291,23 @@ const MODFX = (() => {
     fx.burst(x, y, '#ffd34d', 6, 220, { kind: 'star' });
   };
 })();
+
+/* Firework (New Year element): little rockets that burst into real shells. */
+(() => {
+  MODFX.draw.fwrocket = (c, p, t) => {
+    const gold = p.mv.golden, s = p.r / 11, a = Math.atan2(p.vy, p.vx), col = gold ? '#ffd15c' : p.fwc || (p.fwc = pick(NY_COLS.slice(1)));
+    c.globalCompositeOperation = 'lighter'; Glow.draw(c, gold ? '#ffd15c' : '#ff9a4a', 0, 0, p.r * (gold ? 3.6 : 2.6), 0.55); c.globalCompositeOperation = 'source-over';
+    c.rotate(a); c.scale(s, s);
+    const fl = 14 + Math.sin(t * 60) * 5;
+    c.fillStyle = '#ff9a4a'; c.beginPath(); c.moveTo(-13, -5); c.quadraticCurveTo(-13 - fl, -2, -16 - fl * 1.4, 0); c.quadraticCurveTo(-13 - fl, 2, -13, 5); c.closePath(); c.fill();
+    c.fillStyle = '#fff1c4'; c.beginPath(); c.moveTo(-13, -2.6); c.lineTo(-16 - fl * 0.6, 0); c.lineTo(-13, 2.6); c.closePath(); c.fill();
+    c.fillStyle = gold ? '#a8721a' : '#31408f'; c.beginPath(); c.moveTo(-13, -5); c.lineTo(-18, -12); c.lineTo(-4, -5); c.moveTo(-13, 5); c.lineTo(-18, 12); c.lineTo(-4, 5); c.fill();
+    c.fillStyle = col; c.beginPath(); c.roundRect(-13, -6, 22, 12, 2); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.85)'; c.fillRect(-7, -6, 3, 12); c.fillRect(1, -6, 3, 12);
+    c.fillStyle = gold ? '#fff6d8' : '#ffe9a8'; c.beginPath(); c.moveTo(8, -8); c.lineTo(20, 0); c.lineTo(8, 8); c.closePath(); c.fill();
+  };
+  MODFX.emit.fwrocket = (p, fx, r) => {
+    if (r < 0.7) fx.add({ kind: 'spark', x: p.x - p.vx * 0.012, y: p.y - p.vy * 0.012, vx: -p.vx * 0.12 + rand(-60, 60), vy: rand(-50, 70), color: r < 0.35 ? '#ffe9a8' : '#ff9a4a', size: rand(2, 4), life: 0.28 });
+  };
+  // MODFX.impact.fwrocket lives in js/game.js, next to the shells it lights
+})();

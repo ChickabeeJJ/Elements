@@ -281,11 +281,14 @@ const UI = (() => {
   // Winterfest: the event chapter lives under Stages while the event runs
   let mapMode = 'chapters';
   function renderMap() {
-    const evBtn = $('mapEvent'), live = Meta.winterLive();
-    evBtn.classList.toggle('hidden', !live);
+    const evBtn = $('mapEvent'), live = Meta.winterLive(), ny = Meta.newYearLive();
+    evBtn.classList.toggle('hidden', !live && !ny);
+    evBtn.classList.toggle('ny', !!ny);
+    evBtn.innerHTML = ny ? `${ic('fireworkUi')}<b>NEW YEAR</b>` : `${ic('snow')}<b>WINTERFEST</b>`;
+    Icons.hydrate(evBtn);
     if (!live) mapMode = 'chapters';
     evBtn.classList.toggle('on', mapMode === 'event');
-    evBtn.onclick = () => { Sfx.click(); mapMode = mapMode === 'event' ? 'chapters' : 'event'; Game.idleScene(mapMode === 'event' ? WINTER_REALM : mapRealm); renderMap(); };
+    evBtn.onclick = ny ? () => { Sfx.click(); openHub('event'); } : () => { Sfx.click(); mapMode = mapMode === 'event' ? 'chapters' : 'event'; Game.idleScene(mapMode === 'event' ? WINTER_REALM : mapRealm); renderMap(); };
     // modded maps sit under Stages too, once there are any
     const mmBtn = $('mapMods'), myMaps = Mods.maps();
     mmBtn.classList.toggle('hidden', !myMaps.length);
@@ -605,7 +608,7 @@ const UI = (() => {
       extra: () => `<div class="wf-modes">${['gifts', 'snowman', 'brawl', 'boss'].map(m => `<div>${ic(WINTER_MODES[m].icon)}<b>${WINTER_MODES[m].name.toUpperCase()}</b></div>`).join('')}</div><p class="wf-next">First up: <b>Gift Rush</b>. Grab the 3 glowing presents.</p>`, btn: 'GRAB THE PRESENTS' },
     snowman: { icon: 'snowman', title: 'SNOWMAN DEFENCE', text: 'Kramplings march on the snowman to smash it. Knock them away and keep it standing until the timer runs out. If it falls, the stage is lost.', btn: 'DEFEND IT' },
     rewards: { icon: 'gift', title: 'EXCLUSIVE REWARDS', text: 'Clear stages 5, 10, 15 and 20 to win exclusive hats. Daily Winterfest quests pay Snowflakes: trade them in the Event tab for exclusive colours and the Pom Beanie. Everything you earn is yours to keep.',
-      extra: () => `<div class="wf-prizes">${Object.values(WINTER_MILESTONES).map(h => hatThumb(h, 46)).join('')}${COLOURS.filter(c => c.event).map(c => `<span class="sw" style="--c:${c.body}"></span>`).join('')}</div>`, btn: 'START WINTERFEST' },
+      extra: () => `<div class="wf-prizes">${Object.values(WINTER_MILESTONES).map(h => hatThumb(h, 46)).join('')}${COLOURS.filter(c => c.event === 'winterfest').map(c => `<span class="sw" style="--c:${c.body}"></span>`).join('')}</div>`, btn: 'START WINTERFEST' },
   };
   function eventCard(key, go) {
     const C = WF_CARDS[key];
@@ -662,10 +665,11 @@ const UI = (() => {
   }
   function tileHtml(e, { on = false, slot = 0 } = {}) {
     const open = Save.elementOpen(e.id);
+    const evNow = !open && e.event ? Meta.elementEvent(e.id) : null;   // a returning event element shows it can be bought right now
     const cost = open ? '' : e.quest ? `<i class="et-cost ev">${ic('gift')}QUEST</i>` : e.event
       ? `<i class="et-cost ev">${ic('token')}${e.tokenPrice}</i>`
       : `<i class="et-cost">${ic('gem', 'gem')}${fmt(e.price)}</i>`;
-    return `<button type="button" class="et${on ? ' on' : ''}${open ? '' : ' locked'}${e.event ? ' event' : ''}" data-el="${e.id}" style="--c:${e.color}" title="${e.name}" aria-label="${e.name}${open ? '' : ', locked'}${slot ? ', equipped in slot ' + slot : ''}">
+    return `<button type="button" class="et${on ? ' on' : ''}${open ? '' : ' locked'}${e.event ? ' event' : ''}${evNow && evNow.live ? ' evlive' : ''}" data-el="${e.id}" style="--c:${e.color}" title="${e.name}" aria-label="${e.name}${open ? '' : ', locked'}${slot ? ', equipped in slot ' + slot : ''}">
       ${hex(e.id, open ? '' : 'locked')}<b>${e.name.toUpperCase()}</b>${cost}${slot ? `<i class="et-slot">${slot}</i>` : ''}${open ? '' : `<span class="et-lock">${ic('lock')}</span>`}${e.event ? '<i class="et-ev" aria-hidden="true"></i>' : ''}</button>`;
   }
   const emptyHtml = f => `<div class="et-empty">${ic('search')}<b>NO MATCHES</b><small>${f.q ? `Nothing called "${esc(f.q)}"` : 'Nothing fits these filters'}</small></div>`;
@@ -783,7 +787,7 @@ const UI = (() => {
     const worn = kind === 'hat' ? Cosmetics.hat() === def.id : Cosmetics.colour().id === def.id;
     if (worn) return `<span class="sh-st worn">${ic('check')}WORN</span>`;
     if (owned) return '<span class="sh-st owned">OWNED</span>';
-    if (def.event) return `<span class="sh-st ev">${tokIc()}${def.tokens ? def.tokens : 'EVENT'}</span>`;
+    if (def.event) return `<span class="sh-st ev${def.event === 'newyear' ? ' ny' : ''}">${ic(def.event === 'newyear' ? 'spark' : 'snow')}${def.tokens ? def.tokens : 'EVENT'}</span>`;
     return `<span class="sh-st price${Save.data.essence >= def.price ? ' can' : ''}">${ic('gem', 'gem')}${def.price}</span>`;
   }
   // shop item art: static on the cards and slots, gently animated in the detail panel
@@ -820,7 +824,7 @@ const UI = (() => {
       const kind = shopTab === 'hats' ? 'hat' : 'colour', list = shopTab === 'hats' ? HATS : COLOURS;
       grid.className = 'shop-grid ' + shopTab;
       grid.innerHTML = (kind === 'hat' ? [`<button type="button" class="sh-card none${!Cosmetics.hat() ? ' worn-c' : ''}${shopSel.hats === null ? ' on' : ''}" data-id=""><canvas class="sh-thumb" data-thumb="hat:"></canvas><b>NONE</b>${!Cosmetics.hat() ? `<span class="sh-st worn">${ic('check')}WORN</span>` : '<span class="sh-st owned">TAKE OFF</span>'}</button>`] : []).concat(list.map(d => `<button type="button" class="sh-card${(shopTab === 'hats' ? shopSel.hats : shopSel.colours) === d.id ? ' on' : ''}${d.event ? ' event' : ''}" data-id="${d.id}">
-        ${d.event ? `<span class="sh-flag">${ic('snow')}</span>` : ''}<canvas class="sh-thumb" data-thumb="${kind}:${d.id}"></canvas><b>${d.name.toUpperCase()}</b>${shopStatus(kind, d)}</button>`)).join('');
+        ${d.event ? `<span class="sh-flag${d.event === 'newyear' ? ' ny' : ''}">${ic(d.event === 'newyear' ? 'spark' : 'snow')}</span>` : ''}<canvas class="sh-thumb" data-thumb="${kind}:${d.id}"></canvas><b>${d.name.toUpperCase()}</b>${shopStatus(kind, d)}</button>`)).join('');
       // static thumbnails: the hero wearing it (hats on the current colour, colours with the current hat)
       grid.querySelectorAll('canvas[data-thumb]').forEach(cv => {
         const [k, id] = cv.dataset.thumb.split(':');
@@ -889,18 +893,19 @@ const UI = (() => {
     const def = id ? (kind === 'hat' ? HAT_BY_ID[id] : COLOUR_BY_ID[id]) : null;
     const owned = !def || (kind === 'hat' ? Cosmetics.ownsHat(id) : Cosmetics.ownsColour(id));
     const worn = kind === 'hat' ? Cosmetics.hat() === id : Cosmetics.colour().id === id;
-    const evLive = Meta.winterLive();
+    const liveEv = Meta.liveEvent(), evLive = !!(def && def.event && liveEv && liveEv.kind === def.event), isNy = !!def && def.event === 'newyear';
+    const evIc = isNy ? 'spark' : 'snow', evName = isNy ? 'New Year' : 'Winterfest';
     let btns = '';
     if (!def) btns = `<button class="btn${Cosmetics.hat() ? ' primary' : ''}" id="sdEquip" ${Cosmetics.hat() ? '' : 'disabled'}><b>${Cosmetics.hat() ? 'TAKE OFF YOUR HAT' : 'NOTHING WORN'}</b></button>`;
     else if (owned) btns = worn ? (kind === 'hat' ? '<button class="btn" id="sdUnequip"><b>TAKE OFF</b></button>' : '<button class="btn" disabled><b>WORN</b></button>') : '<button class="btn primary" id="sdEquip"><b>WEAR IT</b></button>';
-    else if (def.event) btns = evLive ? `<button class="btn primary" id="sdEvent">${ic('snow')}<b>GO TO WINTERFEST</b></button>` : '<button class="btn" disabled><b>RETURNS IN DECEMBER</b></button>';
+    else if (def.event) btns = evLive ? `<button class="btn primary" id="sdEvent">${ic(evIc)}<b>GO TO ${evName.toUpperCase()}</b></button>` : `<button class="btn" disabled><b>RETURNS IN ${isNy ? 'JANUARY' : 'DECEMBER'}</b></button>`;
     else btns = `<button class="btn${Save.data.essence >= def.price ? ' primary' : ''}" id="sdBuy">${ic('gem')}<b>BUY · ${def.price}</b></button>`;
-    const how = def && def.event ? (def.how ? def.how + '.' : `Trade ${def.tokens} Snowflakes in the Winterfest token shop.`) : '';
+    const how = def && def.event ? (def.how ? def.how + '.' : isNy ? `Trade ${def.tokens} Sparks in the New Year Spark Shop.` : `Trade ${def.tokens} Snowflakes in the Winterfest token shop.`) : '';
     det.innerHTML = `<div class="sd-preview"><canvas id="sdCanvas"></canvas></div>
       <div class="sd-body">
-        <small class="kicker">${def && def.event ? `${ic('snow')}WINTERFEST EXCLUSIVE` : kind === 'hat' ? 'ACCESSORY' : 'CHARACTER COLOUR'}</small>
+        <small class="kicker">${def && def.event ? `${ic(evIc)}${evName.toUpperCase()} EXCLUSIVE` : kind === 'hat' ? 'ACCESSORY' : 'CHARACTER COLOUR'}</small>
         <h3>${def ? def.name.toUpperCase() : 'NO HAT'}</h3>
-        <p>${def && def.event ? `Exclusive to Winterfest (every December). ${how}` : kind === 'hat' ? (def ? 'Worn on your hero in every fight.' : 'Go bare-headed: just your element band.') : 'Your hero\'s body colour in every fight.'}</p>
+        <p>${def && def.event ? `Exclusive to ${evName} (every ${isNy ? 'January' : 'December'}). ${how}` : kind === 'hat' ? (def ? 'Worn on your hero in every fight.' : 'Go bare-headed: just your element band.') : 'Your hero\'s body colour in every fight.'}</p>
         <div class="sd-btns">${btns}</div>
       </div>`;
     Icons.hydrate(det);
@@ -1283,9 +1288,12 @@ const UI = (() => {
       const ev = Meta.elementEvent(e.id);
       unlock = ev && ev.santa ? `<div class="buy-row ev" style="--ec:${ev.color}">${ic('gift')}<p>${ev.live ? `Unlock Santa by finishing the <b>Santa's Sleigh</b> quest in Winterfest. It ends in <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b>.` : ev.upcoming ? `Unlock Santa with the <b>Santa's Sleigh</b> Winterfest quest, from 24 December (starts in <b data-until="${ev.start}">${Meta.fmtLeft(ev.start - Date.now())}</b>).` : "The <b>Santa's Sleigh</b> quest has ended. It returns next Christmas."}</p>${Meta.winterLive() ? '<button class="btn primary" id="goEvent"><b>GO TO WINTERFEST</b></button>' : ''}</div>`
       : `<div class="buy-row ev" style="--ec:${ev ? ev.color : e.color}">${ic('token')}<p>${!ev ? 'Exclusive to an event.'
+        : ev.back && ev.live ? `<b>${e.name} is back!</b> Trade ${e.tokenPrice} Sparks for it until New Year ends in <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b>. You have <b>${fmt(Meta.eventState().tokens)}</b> Sparks.`
+        : ev.back && ev.upcoming ? `${e.name} returns to the shop in <b>New Year</b>, which starts in <b data-until="${ev.start}">${Meta.fmtLeft(ev.start - Date.now())}</b>.`
+        : ev.ny ? (ev.live ? `Keep the <b>12 Resolutions</b> in the New Year event to unlock Firework for good. It ends in <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b>.` : `Unlock Firework with the <b>12 Resolutions</b> of the New Year event, which starts in <b data-until="${ev.start}">${Meta.fmtLeft(ev.start - Date.now())}</b>.`)
         : ev.live ? `Exclusive to the <b>${ev.name}</b> event, live for <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b>. Earn tokens from event quests and Arena matches.`
         : ev.upcoming ? `Exclusive to the <b>${ev.name}</b> event, which starts in <b data-until="${ev.start}">${Meta.fmtLeft(ev.start - Date.now())}</b>.`
-        : `Exclusive to the <b>${ev.name}</b> event, which has ended.`}</p>${ev && ev.live ? '<button class="btn primary" id="goEvent"><b>GO TO EVENT</b></button>' : ''}</div>`;
+        : `Exclusive to the <b>${ev.name}</b> event, which has ended.`}</p>${ev && ev.live && ev.back ? `<button class="btn${Meta.eventState().tokens >= e.tokenPrice ? ' primary' : ''}" id="evBackBuy">${ic('spark')}<b>BUY · ${e.tokenPrice}</b></button>` : ''}${ev && ev.live ? `<button class="btn${ev.back ? '' : ' primary'}" id="goEvent"><b>${ev.back ? 'EARN SPARKS' : 'GO TO EVENT'}</b></button>` : ''}</div>`;
     } else if (!open) {
       unlock = `<div class="buy-row"><p>Unlock ${e.name} with gems from battles, pickups and stage clears.</p><button class="btn${Save.data.essence >= e.price ? ' primary' : ''}" id="buyEl">${ic('gem')}<b>UNLOCK · ${e.price}</b></button></div>`;
     }
@@ -1315,6 +1323,8 @@ const UI = (() => {
     Icons.hydrate(det);
     requestAnimationFrame(fitScreen);
     det.scrollTop = 0;
+    const bb = det.querySelector('#evBackBuy');
+    if (bb) bb.onclick = () => { if (buyBack()) renderCodex(); };
     det.querySelector('#previewEl').onclick = () => { Sfx.click(); previewFrom = 'codex'; openPreview(e); };
     const eq = det.querySelector('#equipEl');
     if (eq) eq.onclick = () => {
@@ -1383,7 +1393,7 @@ const UI = (() => {
       <path d="M24 2 44 9v17c0 12-9 20-20 24C13 46 4 38 4 26V9z" fill="url(#${id})" stroke="rgba(255,255,255,.55)" stroke-width="2"/>
       <path d="M24 8 38 13v13c0 8.5-6 14.5-14 17.5C16 40.5 10 34.5 10 26V13z" fill="rgba(0,0,0,.24)"/>${mark}</svg>`;
   }
-  const QUEST_ICON = { kills: 'sword', ringouts: 'burst', stages: 'map', stars3: 'star', duels: 'swords', duelWins: 'trophy', endlessKills: 'infinity', combo: 'bolt', gems: 'gem' };
+  const QUEST_ICON = { kills: 'sword', ringouts: 'burst', stages: 'map', stars3: 'star', duels: 'swords', duelWins: 'trophy', endlessKills: 'infinity', combo: 'bolt', gems: 'gem', nyRuns: 'clock', nyScore: 'trophy', nyKills: 'fireworkUi' };
   const until = (ts, pre = '') => `<b data-until="${ts}" data-pre="${pre}">${pre}${Meta.fmtLeft(ts - Date.now())}</b>`;
   function questRow(q, reward, claimAttr, swap) {
     const pct = Math.round(q.prog / q.n * 100);
@@ -1420,6 +1430,7 @@ const UI = (() => {
     const st = Meta.eventState();
     if (!st) return `<div class="hub-empty card">${ic('clock')}<h3>NO EVENT RIGHT NOW</h3><p>There's no event running at the moment. New events bring exclusive rewards, event quests and tokens. Check back soon.</p></div>`;
     if (st.ev.kind === 'winterfest') return winterTab(st);
+    if (st.ev.kind === 'newyear') return newYearTab(st);
     const ev = st.ev, el = ELEMENT_BY_ID[ev.element];
     const pct = Math.min(100, Math.round(st.tokens / st.price * 100));
     const doneN = st.quests.filter(q => q.claimed).length;
@@ -1515,6 +1526,135 @@ const UI = (() => {
         </div>
       </div>
     </div>`;
+  }
+
+  /* -------------------------------------------------------- New Year
+     The Event tab all January: the 12 Resolutions clock (unlocks Firework), Midnight Rush,
+     and the Spark Shop, where Glitch comes back. */
+  function clockDial(R) {
+    const seg = R.list.map((r, i) => {
+      const a0 = (i / 12 + 0.006) * TAU, a1 = ((i + 1) / 12 - 0.006) * TAU, r1 = 47, r0 = 37, pt = (a, r) => `${(50 + Math.sin(a) * r).toFixed(2)} ${(50 - Math.cos(a) * r).toFixed(2)}`;
+      return `<path class="${r.prog >= r.n ? 'on' : ''}" style="--i:${i};--c:${NY_COLS[i % NY_COLS.length]}" d="M${pt(a0, r0)}L${pt(a0, r1)}A${r1} ${r1} 0 0 1 ${pt(a1, r1)}L${pt(a1, r0)}A${r0} ${r0} 0 0 0 ${pt(a0, r0)}z"/>`;
+    }).join('');
+    const a = R.kept / 12 * 360;
+    return `<div class="ny-dial${R.done ? ' full' : ''}"><svg viewBox="0 0 100 100" aria-hidden="true">${seg}<path class="hand" style="transform:rotate(${a}deg)" d="M49 52 49.300 18 50 15 50.700 18 51 52z"/></svg><span class="em">${elementIcon('firework')}</span></div>`;
+  }
+  function newYearTab(st) {
+    const ev = st.ev, R = st.res, el = ELEMENT_BY_ID.firework, B = ELEMENT_BY_ID[st.rerun.id], doneN = st.quests.filter(q => q.claimed).length;
+    const sp = n => `<span class="tok-rw">${ic('spark')}<b>${n}</b></span>`;
+    const price = (n, attr) => `<button class="btn small${st.tokens >= n ? ' primary' : ''}" ${attr}>${ic('spark')}<b>${n}</b></button>`;
+    const shop = st.shop.map(it => `<div class="wfh-item ol${it.owned ? ' owned' : ''}"><span class="pv">${it.kind === 'hat' ? hatThumb(it.id, 52) : `<span class="sw" style="--c:${COLOUR_BY_ID[it.id].body}"></span>`}</span><b>${it.name.toUpperCase()}</b><small>${it.kind === 'hat' ? 'HAT' : 'COLOUR'}</small>
+        ${it.owned ? `<span class="own">${ic('check')}OWNED</span>` : price(it.cost, `data-wfbuy="${it.kind}:${it.id}"`)}</div>`).join('')
+      + `<div class="wfh-item ol cache"><span class="pv"><span class="q-ic gemc">${ic('gem')}</span></span><b>GEM CACHE</b><small>+${st.cache.gems} GEMS</small>${price(st.cache.cost, 'id="evCache"')}</div>`;
+    const eqd = Save.loadout().includes('firework');
+    const cta = R.owned ? `<button class="btn small${eqd ? '' : ' primary'}" id="nyView"><b>${eqd ? 'EQUIPPED' : 'VIEW FIREWORK'}</b></button>`
+      : R.done ? `<button class="btn primary ny-unlock" id="nyClaim">${ic('fireworkUi')}<b>UNLOCK FIREWORK</b></button>` : '';
+    return `<div class="hub-grid event-tab wfh ny">
+      <div class="hub-col wfh-left">
+        <div class="wfh-hero ol">
+          <div class="wfh-banner"><canvas class="ny-sky" aria-hidden="true"></canvas>
+            <div class="ttl"><small><i class="live-dot"></i>LIMITED EVENT · ENDS IN <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b></small><h3>NEW YEAR ${ev.year}</h3></div></div>
+          <p class="wfh-tag">${ev.tagline}</p>
+          <div class="ny-el">${clockDial(R)}
+            <div class="ny-info"><small>${R.owned ? 'UNLOCKED · YOURS TO KEEP' : 'EXCLUSIVE ELEMENT'}</small><h4>FIREWORK</h4>
+              <p>${R.owned ? 'Rockets, lift-offs and a grand finale at midnight. Equip it and light up the sky.' : R.done ? 'All twelve resolutions kept. The sky is yours!' : `Keep all 12 resolutions to unlock it for good. <b>${R.kept} of 12</b> kept.`}</p>
+              <div class="ny-moves">${el.moves.map(m => `<span title="${m.name}">${ic(m.icon)}<b>${m.name.toUpperCase()}</b></span>`).join('')}</div>
+              <div class="ny-cta">${cta}<button class="btn small" id="nyPreview">${ic('play')}<b>PREVIEW</b></button><button class="btn small" id="nyWatch">${ic('video')}<b>WATCH INTRO</b></button></div>
+            </div></div>
+          <div class="wfh-stats" data-part="evbal">
+            <div><b>${st.best}</b><span>RUSH BEST</span></div>
+            <div><b class="nys">${[1, 2, 3].map(k => `<span class="ic${k <= st.stars ? ' on' : ''}" data-icon="star"></span>`).join('')}</b><span>RUSH STARS</span></div>
+            <div><b class="tk">${ic('spark')}${fmt(st.tokens)}</b><span>SPARKS</span></div>
+          </div>
+          <div data-part="nyback"><div class="ny-back ol" style="--c:${B.color};--d:${B.deep}">${hex(B.id)}<div><small>IT'S BACK</small><b>${B.name.toUpperCase()}</b><p>Corrupt foes, cut and paste them, crash them.</p></div>
+            <div class="ny-bb">${st.rerun.owned ? `<span class="own">${ic('check')}OWNED</span>` : price(st.rerun.cost, 'id="nyBack"')}<button class="btn small" id="nyBackView"><b>VIEW</b></button></div></div></div>
+          <button class="btn primary wfh-play" id="nyPlay">${ic('play')}<b>PLAY MIDNIGHT RUSH</b></button>
+        </div>
+      </div>
+      <div class="hub-col">
+        ${R.owned ? '' : `<div class="card panel ol wfh-panel ny-res">
+          <div class="panel-head"><h4>${ic('clock')}12 RESOLUTIONS</h4><small>${R.kept}/12 KEPT · ALL COUNT AT ONCE</small></div>
+          <div class="ny-list">${R.list.map((r, i) => `<div class="ny-r${r.prog >= r.n ? ' done' : ''}" style="--p:${r.prog / r.n};--c:${NY_COLS[i % NY_COLS.length]}"><span>${r.prog >= r.n ? ic('check') : i + 1}</span><b>${r.text}</b><small>${r.prog}/${r.n}</small></div>`).join('')}</div>
+        </div>`}
+        <div class="card panel ol wfh-panel">
+          <div class="panel-head"><h4>${ic('scroll')}DAILY QUESTS</h4><small>NEW IN ${until(st.refresh)}</small></div>
+          <div class="quest-list" data-part="evq">${st.quests.map(q => questRow(q, sp(q.tokens), `data-evq="${q.i}"`)).join('')}</div>
+          <p class="fine" data-part="evqn">${doneN}/${st.quests.length} claimed today · up to ${st.quests.reduce((t, q) => t + q.tokens, 0)} Sparks a day</p>
+        </div>
+        <div class="card panel ol wfh-panel">
+          <div class="panel-head"><h4>${ic('shop')}SPARK SHOP</h4><small>YOURS TO KEEP</small></div>
+          <div data-part="shop">
+          <div class="wfh-shop">${shop}</div></div>
+          <p class="fine">Sparks come only from New Year quests and fade when the event ends.</p>
+        </div>
+      </div>
+    </div>`;
+  }
+  // the returning element, bought with event tokens (from the Event tab or its own page in the Shop)
+  function buyBack() {
+    const st = Meta.eventState(); if (!st || !st.rerun) return false;
+    const el = ELEMENT_BY_ID[st.rerun.id];
+    if (!Meta.buyEventElement()) { Sfx.denied(); toast(`NEED ${st.rerun.cost - st.tokens} MORE SPARKS`); return false; }
+    Sfx.unlock(); const l = Save.loadout(); if (l.length < 3 && !l.includes(el.id)) Save.setLoadout(l.concat(el.id));
+    toast(`OBTAINED ${el.name.toUpperCase()}`); return true;
+  }
+  // the event banner's own little firework show; stops by itself once the tab is gone
+  function nySky(cv) {
+    if (!cv) return;
+    const c = cv.getContext('2d'), show = new FireworkShow(), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let last = 0, wait = 0.2;
+    const bw = cv.clientWidth || 400, bh = cv.clientHeight || 120, d = Math.min(2, devicePixelRatio || 1), k = 0.42;
+    cv.width = bw * d; cv.height = bh * d;
+    if (still) for (const u of [0.55, 0.75, 0.92]) show.burst(bw / k * u, bh / k * rand(0.25, 0.5), { size: 90 });
+    const frame = now => {
+      if (!cv.isConnected) return;
+      requestAnimationFrame(frame);
+      if (cv.offsetParent === null) return;
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; last = now;
+      if (still) { if (show.t0) return; show.t0 = 1; show.update(0.4); } else {
+        wait -= dt; if (wait <= 0) { wait = rand(0.5, 1.2); const x = bw / k * rand(0.42, 0.97); show.launch(x, bh / k + 10, x + rand(-20, 20), bh / k * rand(0.18, 0.55), { dur: 0.7, size: rand(60, 110), dense: 0.8 }); }
+        show.update(dt);
+      }
+      c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, bw, bh); c.setTransform(d * k, 0, 0, d * k, 0, 0); show.draw(c, 0.95);
+    };
+    requestAnimationFrame(frame);
+  }
+  function claimFirework() {
+    if (!Meta.claimFirework()) { Sfx.denied(); return; }
+    const l = Save.loadout(); if (l.length < 3) Save.setLoadout(l.concat('firework'));
+    NYCine.unlock(() => { applyAccentTheme(); toast('FIREWORK IS YOURS'); if (current === 'hub') renderHub(); });
+  }
+  function startRush() {
+    if (!Meta.newYearLive()) { toast('NEW YEAR HAS ENDED'); return; }
+    lastStart = { mode: 'event', ny: true };
+    closeModal(); show(null);
+    Game.start({ mode: 'event', ny: true });
+    hudCache = {};
+    buildHud();
+    setChip('firework', 'MIDNIGHT RUSH');
+    banner('SURVIVE TO MIDNIGHT');
+    setTimeout(() => { if (Game.state === 'play') toast('RING OUTS SCORE DOUBLE'); }, 1300);
+    setTimeout(() => { if (Game.state === 'play') toast('RED CIRCLES: FIREWORKS INCOMING'); }, 3600);
+  }
+  function showRushResult(res, tiles, reward, adRow, offers, bindAds) {
+    const M = MIDNIGHT.stars, next = M.find(n => res.score < n);
+    if (res.won && !res.modded) { Meta.track('nyRuns'); Meta.track('nyScore', res.score); }
+    const R = Meta.resolutions(), toHub = () => { Sfx.click(); closeModal(); Game.quit(); homeScene(); openHub('event'); };
+    modal(`
+      <h2 class="${res.won ? 'win' : 'lose'}">${res.won ? (res.best ? 'NEW BEST!' : 'HAPPY NEW YEAR!') : 'OUT BEFORE MIDNIGHT'}</h2>
+      <div class="result-content">
+        ${res.won ? `<div class="big-stars">${[1, 2, 3].map(k => `<span class="ic${k <= res.stars ? ' on' : ''}" data-icon="star"></span>`).join('')}</div>` : ''}
+        <p class="sub">MIDNIGHT RUSH · SCORE ${res.score}${res.won && next ? ` · ${next} FOR ${M.indexOf(next) + 1} STAR${next > M[0] ? 'S' : ''}` : ''}</p>
+        ${tiles}${reward}${adRow}
+        ${res.hat ? `<div class="unlock wf-unlock" style="--c:#ffd15c">${hatThumb(res.hat, 56)}<div><small>EXCLUSIVE HAT UNLOCKED</small><b>${HAT_BY_ID[res.hat].name.toUpperCase()}</b><p>Wear it from the Shop's Accessories tab.</p></div><button class="btn small primary" id="rWear"><b>WEAR IT</b></button></div>` : ''}
+        ${!res.won ? '<p class="tip">Keep moving: red circles mark where the next fireworks land, and they hurt your foes too.</p>' : !R.owned && !res.hat ? `<p class="tip">${R.done ? 'All 12 resolutions kept! Unlock Firework in the Event tab.' : `${R.kept} of 12 resolutions kept.`}</p>` : ''}
+      </div>
+      ${resultActions('<button class="btn" id="rMenu"><b>EVENT</b></button>', `<button class="btn primary" id="rRetry"><b>${res.won ? 'PLAY AGAIN' : 'RETRY'}</b></button>`, offers)}`, sh => {
+      bindAds(sh); drawHatThumbs(sh);
+      sh.querySelector('#rMenu').onclick = toHub;
+      sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startRush(), { kind: 'retry' }); };
+      const wr = sh.querySelector('#rWear'); if (wr) wr.onclick = () => { Sfx.click(); Cosmetics.equip('hat', res.hat); wr.disabled = true; wr.querySelector('b').textContent = 'WORN'; };
+    }, 'result');
   }
 
   function questsTab() {
@@ -1619,9 +1759,19 @@ const UI = (() => {
     bindHub(body);
     fitScreen();
   }
+  // what the live event calls its tokens
+  const tokenName = () => { const e = Meta.liveEvent(); return !e || e.kind === 'element' ? 'EVENT TOKENS' : e.kind === 'newyear' ? 'SPARKS' : 'SNOWFLAKES'; };
   function bindHub(body) {
     const on = (sel, fn) => body.querySelectorAll(sel).forEach(b => b.onclick = e => fn(b, e));
-    on('[data-evq]', b => { const n = Meta.claimEvent(+b.dataset.evq); if (n) { Sfx.pickup(); toast(`YOU GOT ${n} EVENT TOKENS`); softRefreshHub(); } });
+    const sky = body.querySelector('.ny-sky'); if (sky && !sky.dataset.on) { sky.dataset.on = 1; nySky(sky); }
+    on('#nyPlay', () => { Sfx.click(); Platform.maybeMidgame(() => startRush()); });
+    on('#nyClaim', claimFirework);
+    on('#nyView', () => { Sfx.click(); codexSel = 'firework'; openCodex(); });
+    on('#nyPreview', () => { Sfx.click(); previewFrom = 'hub'; openPreview(ELEMENT_BY_ID.firework); });
+    on('#nyWatch', () => { Sfx.click(); const e = Meta.newYearLive(); if (e) NYCine.intro(e.year, () => {}); });
+    on('#nyBack', () => { if (buyBack()) renderHub(); });
+    on('#nyBackView', () => { Sfx.click(); codexSel = 'glitch'; openCodex(); });
+    on('[data-evq]', b => { const n = Meta.claimEvent(+b.dataset.evq); if (n) { Sfx.pickup(); toast(`YOU GOT ${n} ${tokenName()}`); softRefreshHub(); } });
     on('[data-swap]', b => { Sfx.click(); b.disabled = true; Platform.rewarded(ok => {
       if (ok && Meta.rerollDaily(+b.dataset.swap)) { Sfx.pickup(); toast('QUEST SWAPPED'); renderHub(); }
       else { b.disabled = false; if (!ok) toast('AD UNAVAILABLE'); }
@@ -1646,11 +1796,11 @@ const UI = (() => {
     on('[data-wfbuy]', b => {
       const [kind, id] = b.dataset.wfbuy.split(':');
       if (Meta.buyEventCosmetic(kind, id)) { Sfx.unlock(); Cosmetics.equip(kind, id); toast(`PURCHASED ${(kind === 'hat' ? HAT_BY_ID[id] : COLOUR_BY_ID[id]).name.toUpperCase()}`); renderHub(); }
-      else { Sfx.denied(); toast('NOT ENOUGH SNOWFLAKES'); }
+      else { Sfx.denied(); toast(`NOT ENOUGH ${tokenName()}`); }
     });
     on('#santaClaim', () => { if (Meta.claimSanta()) { Sfx.unlock(); toast('HO HO HO! SANTA IS YOURS'); renderHub(); } else Sfx.denied(); });
     on('#santaEquip', () => { Sfx.click(); codexSel = 'santa'; openCodex(); });
-    on('#evCache', () => { if (Meta.buyCache()) { Sfx.pickup(); toast('GEM CACHE OPENED'); softRefreshHub(); } else { Sfx.denied(); toast('NOT ENOUGH TOKENS'); } });
+    on('#evCache', () => { if (Meta.buyCache()) { Sfx.pickup(); toast('GEM CACHE OPENED'); softRefreshHub(); } else { Sfx.denied(); toast(`NOT ENOUGH ${tokenName()}`); } });
     on('#evBuy', () => {
       const st = Meta.eventState(); if (!st) return;
       const el = ELEMENT_BY_ID[st.ev.element];
@@ -1703,8 +1853,15 @@ const UI = (() => {
   function maybeEventIntro() {
     const I = Save.data.intros;
     if (I.winterfest === true) { I[introKey()] = true; delete I.winterfest; Save.save(); }   // seen this year under the old trigger
+    // the New Year countdown: once each January, over the main menu
+    const ny = Meta.newYearLive();
+    if (Save.data.tutorialDone && ny && !I[ny.id] && current === 'home' && !modalOpen()) {
+      I[ny.id] = true; Save.save();
+      NYCine.intro(ny.year, () => {});
+      return true;
+    }
     if (!Save.data.tutorialDone || !Meta.winterLive() || I[introKey()] || current !== 'home' || modalOpen()) return false;
-    playEventIntro('winterfest', () => { Game.idleScene(0); show('home'); }, introKey());
+    playEventIntro('winterfest', () => { homeScene(); show('home'); }, introKey());
     return true;
   }
   function maybeSeasonSummary(then) {
@@ -1881,7 +2038,7 @@ const UI = (() => {
     modal(`<h2 class="lose">RESET PROGRESS?</h2><p class="tip">Stars, gems, upgrades and elements will be erased.</p>
       <div class="actions"><button class="btn" id="rsNo"><b>CANCEL</b></button><button class="btn danger" id="rsYes"><b>ERASE</b></button></div>`, s => {
       s.querySelector('#rsNo').onclick = () => openSettings(fromPause);
-      s.querySelector('#rsYes').onclick = () => { Save.reset(); applySettings(); closeModal(); Game.idleScene(0); show('home'); toast('PROGRESS RESET'); };
+      s.querySelector('#rsYes').onclick = () => { Save.reset(); applySettings(); closeModal(); homeScene(); show('home'); toast('PROGRESS RESET'); };
     });
   }
 
@@ -1898,7 +2055,7 @@ const UI = (() => {
       console.error(err);
       modal(`<h2>PAUSED</h2><div class="pause-stack"><button class="btn primary" id="pResume"><b>RESUME</b></button><button class="btn danger" id="pQuit"><b>QUIT TO MENU</b></button></div>`, s => {
         s.querySelector('#pResume').onclick = resume;
-        s.querySelector('#pQuit').onclick = () => { Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); show('home'); };
+        s.querySelector('#pQuit').onclick = () => { Sfx.click(); closeModal(); Game.quit(); homeScene(); show('home'); };
       }, 'pause');
     }
   }
@@ -1908,7 +2065,7 @@ const UI = (() => {
     const label = isMap
       ? `${isDraft ? 'TESTING MAP' : 'CUSTOM MAP'} · ${esc(((lastStart.map && lastStart.map.name) || 'UNTITLED').toUpperCase())}`
       : Game.mode === 'event'
-        ? `WINTERFEST · ${winterLabel(lastStart ? lastStart.i : 0)}`
+        ? lastStart && lastStart.ny ? 'NEW YEAR · MIDNIGHT RUSH' : `WINTERFEST · ${winterLabel(lastStart ? lastStart.i : 0)}`
         : Game.mode === 'stage' && lastStart && REALMS[lastStart.r]
           ? `${REALMS[lastStart.r].name.toUpperCase()} · ${stageLabel(lastStart.r, lastStart.s)}`
           : Game.mode === 'tutorial' ? 'TRAINING'
@@ -1928,7 +2085,7 @@ const UI = (() => {
         <p class="fine center">The match keeps going while this menu is open. Forfeiting counts as a loss.</p>`, s => {
         s.querySelector('#pResume').onclick = resume;
         s.querySelector('#pSettings').onclick = () => openSettings(true);
-        s.querySelector('#pQuit').onclick = () => { Sfx.click(); closeModal(); forfeitDuel(); Game.quit(); Game.idleScene(0); show('home'); };
+        s.querySelector('#pQuit').onclick = () => { Sfx.click(); closeModal(); forfeitDuel(); Game.quit(); homeScene(); show('home'); };
       }, 'pause');
       return;
     }
@@ -1951,7 +2108,7 @@ const UI = (() => {
         Game.quit();
         if (isDraft) { openMapMaker(lastStart.draft); return; }
         // Quit always returns to the actual home screen, not back to stage selection.
-        Game.idleScene(0);
+        homeScene();
         show('home');
       };
     }, 'pause');
@@ -1982,7 +2139,7 @@ const UI = (() => {
       console.warn('result screen fallback', e);
       modal(`<h2 class="${res.won ? 'win' : 'lose'}">${res.won ? 'CLEARED!' : 'DEFEATED'}</h2>
         <div class="actions result-actions"><button class="btn" id="rMenu"><b>MENU</b></button><button class="btn primary" id="rRetry"><b>RETRY</b></button></div>`, sh => {
-        sh.querySelector('#rMenu').onclick = () => { Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); show('home'); };
+        sh.querySelector('#rMenu').onclick = () => { Sfx.click(); closeModal(); Game.quit(); homeScene(); show('home'); };
         sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Game.quit(); relaunch(); };
       }, 'result');
     }
@@ -2012,6 +2169,7 @@ const UI = (() => {
     };
     if (res.mode !== 'duel') Meta.track('gems', res.essence);
     if (res.mode === 'duel') { showDuelResult(res, tiles); return; }
+    if (res.ny) { showRushResult(res, tiles, reward, adRow, offers, bindAds); return; }
     if (res.mode === 'event') { showWinterResult(res, tiles, reward, adRow, offers, bindAds); return; }
     if (res.mode === 'endless') {
       modal(`
@@ -2022,7 +2180,7 @@ const UI = (() => {
         </div>
         ${resultActions('<button class="btn" id="rMenu"><b>HOME</b></button>', '<button class="btn primary" id="rAgain"><b>AGAIN</b></button>', offers)}`, s => {
         bindAds(s);
-        s.querySelector('#rMenu').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(0); show('home'); };
+        s.querySelector('#rMenu').onclick = () => { Sfx.click(); closeModal(); homeScene(); show('home'); };
         s.querySelector('#rAgain').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startEndless(), { kind: 'retry' }); };
       }, 'result');
       return;
@@ -2128,7 +2286,7 @@ const UI = (() => {
       }); };
       sh.querySelector('#rMenu').onclick = toMenu;
       sh.querySelector('#rRanks').onclick = () => { Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); openHub('ranks'); };
-      sh.querySelector('#rAgain').onclick = () => { Sfx.click(); Game.quit(); Game.idleScene(0); show('home'); openArena(); };
+      sh.querySelector('#rAgain').onclick = () => { Sfx.click(); Game.quit(); homeScene(); show('home'); openArena(); };
     }, 'result');
   }
 
@@ -2227,7 +2385,7 @@ const UI = (() => {
     startStage(r, s);
   }
 
-  function relaunch() { if (!lastStart) return; if (lastStart.mode === 'map') { startMap(lastStart.map, lastStart.draft); return; } if (lastStart.mode === 'duel') { startDuel(lastStart.rival); return; } if (lastStart.mode === 'event') { startWinter(lastStart.i); return; } lastStart.mode === 'stage' ? startStage(lastStart.r, lastStart.s) : lastStart.mode === 'tutorial' ? startTutorial() : lastStart.mode === 'test' ? startTesting() : startEndless(); }
+  function relaunch() { if (!lastStart) return; if (lastStart.mode === 'map') { startMap(lastStart.map, lastStart.draft); return; } if (lastStart.mode === 'duel') { startDuel(lastStart.rival); return; } if (lastStart.mode === 'event') { lastStart.ny ? startRush() : startWinter(lastStart.i); return; } lastStart.mode === 'stage' ? startStage(lastStart.r, lastStart.s) : lastStart.mode === 'tutorial' ? startTutorial() : lastStart.mode === 'test' ? startTesting() : startEndless(); }
 
   // Testing ground: the tutorial island with a dummy that respawns; no waves, no rewards
   function startTesting() {
@@ -2330,11 +2488,12 @@ const UI = (() => {
       const o = h.obj;
       const txt = o.kind === 'gifts' ? `PRESENTS ${o.cur}/${o.max}`
         : o.kind === 'snowman' ? `SNOWMAN ${Math.ceil(o.hp * 100)}% · ${Math.floor(o.left / 60)}:${String(Math.ceil(o.left) % 60).padStart(2, '0')}`
+        : o.kind === 'midnight' ? `${Math.floor(o.left / 60)}:${String(Math.ceil(o.left) % 60).padStart(2, '0')} · SCORE ${o.score}`
         : o.kind === 'tut' ? 'HOW-TO' : `${h.left} FOE${h.left === 1 ? '' : 'S'} REMAIN`;
       set('evobj', txt + ':' + h.wave + ':' + h.waves, () => {
         $('waveDots').innerHTML = (o.kind === 'brawl' || o.kind === 'boss') ? Array.from({ length: h.waves }, (_, i) => `<i class="${i < h.wave || (i === h.wave && h.left === 0) ? 'done' : i === h.wave ? 'now' : ''}"></i>`).join('') : '';
         $('chipSub').textContent = txt;
-        $('stageChip').classList.toggle('wf-urgent', o.kind === 'snowman' && o.hp < 0.3);
+        $('stageChip').classList.toggle('wf-urgent', (o.kind === 'snowman' && o.hp < 0.3) || (o.kind === 'midnight' && o.left <= 10));
       });
     }
     const bb = $('bossBar');
@@ -2539,7 +2698,7 @@ const UI = (() => {
     };
     Game.hooks.onEventCard = (key, go) => eventCard(key, go);
     Game.hooks.onGift = () => Meta.track('gifts');
-    Game.hooks.onEventKill = () => Meta.track('evKills');
+    Game.hooks.onEventKill = () => Meta.track(lastStart && lastStart.ny ? 'nyKills' : 'evKills');
     Game.hooks.onItemUsed = () => {};
     Meta.onNotify(text => toast(text));
 
@@ -2552,7 +2711,7 @@ const UI = (() => {
     };
 
     applySettings();
-    Game.idleScene(0);
+    homeScene();
     show('home');
     // a new player goes straight into the tutorial once loading has stopped (main.js calls
     // loadingStop before UI.init), and gameplayStart is sent as the tutorial starts
@@ -2620,7 +2779,9 @@ const UI = (() => {
     });
   }
 
-  function toMenu() { Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); show('home'); }
+  // the main menu's backdrop: the New Year night city all January, the first realm otherwise
+  function homeScene() { Game.idleScene(Meta.newYearLive() ? NEWYEAR_REALM : 0); }
+  function toMenu() { Sfx.click(); closeModal(); Game.quit(); homeScene(); show('home'); }
   function toWinterMap() { Sfx.click(); closeModal(); Game.quit(); mapMode = Meta.winterLive() ? 'event' : 'chapters'; openMap(); if (mapMode === 'event') Game.idleScene(WINTER_REALM); }
   function showWinterResult(res, tiles, reward, adRow, offers, bindAds) {
     const i = res.evI, w = WINTER_STAGES[i], M = WINTER_MODES[w.mode];

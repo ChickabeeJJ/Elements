@@ -82,6 +82,7 @@ const Sfx = (() => {
     arcane: () => { tone(1046, 0.25, 'sine', 0.08, 1.5); tone(1568, 0.2, 'sine', 0.05, 1.3, 0.05); },
     candy: () => { tone(rand(700, 900), 0.1, 'sine', 0.09, 1.8); tone(rand(1100, 1300), 0.1, 'sine', 0.06, 1.5, 0.05); },
     ink: () => { noise(0.22, 0.24, 520, 'lowpass', 1.6, 0, 0.6); tone(140, 0.2, 'sine', 0.12, 0.7); },
+    firework: () => { noise(0.2, 0.16, 2600, 'bandpass', 2.5, 0, 1.9); tone(rand(620, 760), 0.2, 'sine', 0.06, 2.1); },
     none: () => noise(0.12, 0.2, 1500, 'bandpass', 2),
   };
   const voice = el => (elemTone[el] || elemTone.none)();
@@ -126,6 +127,18 @@ const Sfx = (() => {
   function kill() { if (!ensure()) return; tone(520, 0.12, 'triangle', 0.15, 1.5); tone(780, 0.18, 'triangle', 0.11, 1.4, 0.07); }
   function jump() { if (!ensure()) return; tone(300, 0.15, 'sine', 0.1, 2.2); noise(0.1, 0.08, 2000, 'bandpass', 1); }
   function bells() { if (!ensure()) return; for (let i = 0; i < 6; i++) { tone(i % 2 ? 2637 : 2093, 0.14, 'sine', 0.07, 1, i * 0.11); tone(i % 2 ? 5274 : 4186, 0.08, 'sine', 0.03, 1, i * 0.11); } }
+  // New Year: a clock's tick-tock, the midnight bell, and fireworks (rise, burst, crackle)
+  function nyTick(alt = 0) { if (!ensure()) return; tone(alt ? 1500 : 1900, 0.035, 'square', 0.05, 0.7); noise(0.03, 0.2, alt ? 2600 : 3600, 'bandpass', 5); tone(alt ? 210 : 260, 0.06, 'triangle', 0.1, 0.8); }
+  function nyChime(i = 0) {
+    if (!ensure()) return;
+    const f = i % 2 ? 174.6 : 196, v = 1 / (1 + i * 0.12);
+    for (const [m, a, d] of [[0.5, 0.16, 3.4], [1, 0.2, 3], [1.19, 0.1, 2.2], [1.5, 0.06, 1.8], [2, 0.09, 1.6], [2.74, 0.05, 1], [3.76, 0.03, 0.6]]) tone(f * m, d, 'sine', a * v, 0.998, 0);
+    noise(0.05, 0.16 * v, 1800, 'bandpass', 2);
+  }
+  function nyRise() { if (!ensure()) return; const f = rand(520, 800); tone(f, 0.7, 'sine', 0.035, rand(2, 2.7)); noise(0.6, 0.05, 2600, 'bandpass', 5, 0, 1.6); }
+  function nyBoom(big = 1) { if (!ensure()) return; tone(rand(76, 100), 0.4 * big + 0.15, 'sine', 0.3 * Math.min(1.1, big), 0.45); noise(0.5 * big + 0.1, 0.3 * Math.min(1.1, big), rand(700, 1100), 'lowpass', 0.8, 0, 0.18); }
+  function nyCrackle() { if (!ensure()) return; for (let i = 0; i < 12; i++) noise(0.025, rand(0.05, 0.13), rand(3500, 7000), 'bandpass', 3, 0.22 + i * 0.055 + rand(0, 0.04)); }
+  function nyWind() { if (!ensure()) return; noise(3.2, 0.09, 420, 'bandpass', 0.7, 0, 1.6); [392, 523, 659].forEach((f, i) => tone(f, 2.4, 'sine', 0.035, 1.002, 0.25 + i * 0.35)); }
   function pickup() { if (!ensure()) return; [660, 880, 1320].forEach((f, i) => tone(f, 0.16, 'triangle', 0.12, 1, i * 0.06)); }
   function beam() { if (!ensure()) return; tone(rand(1000, 1400), 0.3, 'sine', 0.08, 0.4); noise(0.25, 0.14, 3000, 'highpass'); }
   function thunder() { if (!ac || !sfxOn) return; noise(1.4, 0.18, 300, 'lowpass', 0.7, 0.15, 0.3); }
@@ -259,7 +272,7 @@ const Sfx = (() => {
   function beat(accent) { if (!ensure()) return; tone(accent ? 120 : 95, 0.14, 'sine', accent ? 0.2 : 0.12, 0.45); noise(0.04, accent ? 0.05 : 0.03, 7000, 'highpass', 1); }
   return {
     beat, note, chord, ensure, swing, cast, impact, dash, count, whoosh, splash, rumble, shield, heal, blink, charge, rift, thorns, freeze,
-    telegraph, portal, ringout, swap, thud, zap, boom, hurt, kill, jump, pickup, bells, beam, thunder, click,
+    telegraph, portal, ringout, swap, thud, zap, boom, hurt, kill, jump, pickup, bells, nyTick, nyChime, nyRise, nyBoom, nyCrackle, nyWind, beam, thunder, click,
     win, lose, unlock, denied, setRealm, setSfx, setMusic, setMusicPaused, setAdMuted, setPlatformMute, suspend,
     get state() { return { ctx: ac ? ac.state : 'none', music: !!(soundtrack && !soundtrack.paused), failed: soundtrackFailed, musicOn, sfxOn, musicPaused, adMuted, platMuted }; },
   };

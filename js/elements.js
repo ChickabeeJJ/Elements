@@ -508,11 +508,29 @@ ELEMENTS.push({
   ],
 });
 
+/* Firework: unlocked by finishing the 12 Resolutions of the New Year event (1-31 January, js/meta.js). */
+ELEMENTS.push({
+  id: 'firework', name: 'Firework', color: '#ffd15c', deep: '#4b55d6', price: 0, event: 'newyear', tokenPrice: 1300, quest: true,
+  blurb: 'Light the fuse and stand back. Fire rockets that burst in every colour, blast foes into the sky and stop the clock at midnight for one enormous finale. New Year Event Exclusive.',
+  moves: [
+    { slot: 'main', id: 'skyrocket', name: 'Skyrocket', type: 'ranged', icon: 'fwrocket', kind: 'projectile', pose: 'cast',
+      desc: 'A rocket that bursts on impact and hits everyone close by. Every third shot is a golden shell with a far bigger burst.', cd: 0.48, windup: 0.05, active: 0.05, recover: 0.13,
+      speed: 1080, grav: 60, radius: 11, dmg: 8, knock: 240, lift: 0.25, life: 0.95, style: 'fwrocket',
+      explode: { r: 92, dmg: 6, knock: 300, lift: 0.45 }, gold: { every: 3, radius: 16, dmg: 11, explode: { r: 165, dmg: 13, knock: 560, lift: 0.7 } } },
+    { slot: 'p1', id: 'liftoff', name: 'Lift Off', type: 'power', icon: 'liftoff', kind: 'liftoff', pose: 'channel',
+      desc: 'Strap a rocket to up to four nearby foes. 3, 2, 1... they shoot into the sky and burst, catching anyone around them.', cd: 9, windup: 0.14, active: 0.1, recover: 0.2,
+      radius: 520, n: 4, fuse: 0.9, launch: 1500, dmg: 18, knock: 560, lift: 0.5, blast: { r: 135, dmg: 9, knock: 420, lift: 0.4 } },
+    { slot: 'p2', id: 'midnight', name: 'Midnight', type: 'power', icon: 'midnight', kind: 'midnight', pose: 'raise',
+      desc: 'The sky goes dark and a giant clock sweeps to twelve. On the last stroke, a grand finale of twelve shells rains down on your foes.', cd: 14, windup: 0.2, active: 0.1, recover: 0.2,
+      n: 12, wait: 1.15, radius: 125, dmg: 11, knock: 420, lift: 0.75, maxHits: 4 },
+  ],
+});
+
 /* Event-exclusive elements: earned with event tokens while their event is live
    (see EVENTS in js/meta.js). They are only obtainable during their event. */
 ELEMENTS.push({
   id: 'glitch', name: 'Glitch', color: '#ff4fe1', deep: '#19d3ff', price: 0, event: 'syserror', tokenPrice: 600,
-  blurb: 'A fighter who broke out of the game\'s code. Corrupt foes until they crash, cut and paste them anywhere (even off the map) and throw fatal errors. Error (Halloween) Event Exclusive.',
+  blurb: 'A fighter who broke out of the game\'s code. Corrupt foes until they crash, cut and paste them anywhere (even off the map) and throw fatal errors. Error (Halloween) Event Exclusive, back every January in the New Year event.',
   moves: [
     { slot: 'main', id: 'bit_burst', name: 'Bit Burst', type: 'ranged', icon: 'bitburst', kind: 'projectile', pose: 'cast',
       desc: 'A packet of corrupted pixels that skips through space. Each hit adds Corruption; at 3 the foe CRASHES: frozen, then blasted.', cd: 0.42, windup: 0.05, active: 0.05, recover: 0.13,
@@ -640,7 +658,7 @@ const COMBOS = [
     desc: 'Rooted foes cannot wriggle free of the goo: Slime deals +50%.', when: (st, el) => el === 'slime' && (st.root > 0 || st.sink > 0) },
   { id: 'ambush', name: 'Ambush', a: ['smoke', 'shadow'], b: 'shadow', mul: 1.6,
     desc: 'Confused or terrified foes never see the claw coming: Shadow deals +60%.', when: (st, el) => el === 'shadow' && (st.confuse > 0 || st.fear > 0) },
-  { id: 'goldrush', name: 'Gold Rush', a: ['crystal', 'light', 'joker'], b: 'midas', mul: 1.5,
+  { id: 'goldrush', name: 'Gold Rush', a: ['crystal', 'light', 'joker', 'firework'], b: 'midas', mul: 1.5,
     desc: 'Glinting or dazzled foes are worth their weight in gold: Midas deals +50%.', when: (st, el) => el === 'midas' && (st.glint > 0 || st.dazzle > 0) },
   { id: 'smudge', name: 'Smudge', a: ['ink', 'water'], b: 'candy', mul: 1.5,
     desc: 'Foes slowed by Ink or soaked by Tide are sticky targets: Candy deals +50%.', when: (st, el) => el === 'candy' && (st.chill > 0 || st.soak > 0) },
@@ -650,9 +668,11 @@ const COMBOS = [
     desc: 'Corrupted foes are full of holes: Gadget deals +50% to them.', when: (st, el, t) => el === 'gadget' && t && t.glitch && t.glitch.n > 0 },
   { id: 'systemshock', name: 'System Shock', a: ['lightning', 'gadget', 'echo'], b: 'glitch', mul: 1.5,
     desc: 'Stunned foes short out: Glitch deals +50%.', when: (st, el) => el === 'glitch' && st.shock > 0 },
+  { id: 'shortfuse', name: 'Short Fuse', a: ['fire', 'dragon'], b: 'firework', mul: 1.5,
+    desc: 'Burning foes set the powder off early: Firework deals +50%.', when: (st, el) => el === 'firework' && st.burn > 0 },
 ];
 // hitting with these elements leaves a short mark that their combo partner cashes in
-const COMBO_MARKS = { crystal: 'glint', joker: 'dazzle', spirit: 'drain', shadow: 'drain', light: 'dazzle', arcane: 'dazzle', void: 'drain' };
+const COMBO_MARKS = { crystal: 'glint', joker: 'dazzle', spirit: 'drain', shadow: 'drain', light: 'dazzle', firework: 'dazzle', arcane: 'dazzle', void: 'drain' };
 
 const WEAK_MUL = 1.6;
 const RESIST_MUL = 0.55;
@@ -675,6 +695,10 @@ function elementOf(id) { return ELEMENT_BY_ID[id] || NEUTRAL; }
 
 /* 24x24 element emblems. currentColor so they tint with CSS. */
 const ICON_PATHS = {
+  firework: '<path d="M12 9.6a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 1 0 0-4.8zM12 7.7L10.55 3.85A1.45 1.45 0 0 1 13.45 3.85zM15.04 8.96L15.68 6.63A1.2 1.2 0 0 1 17.37 8.32zM16.3 12L20.15 10.55A1.45 1.45 0 0 1 20.15 13.45zM15.04 15.04L17.37 15.68A1.2 1.2 0 0 1 15.68 17.37zM12 16.3L13.45 20.15A1.45 1.45 0 0 1 10.55 20.15zM8.96 15.04L8.32 17.37A1.2 1.2 0 0 1 6.63 15.68zM7.7 12L3.85 13.45A1.45 1.45 0 0 1 3.85 10.55zM8.96 8.96L6.63 8.32A1.2 1.2 0 0 1 8.32 6.63z" fill="currentColor"/>',
+  fwrocket: '<path d="M20.5 3.5c-4.6-.3-7.9 1.4-10.6 5.2L7 9.2 4.4 12l3.4.6 3.6 3.6.6 3.4 2.8-2.6.5-2.9c3.8-2.7 5.5-6 5.2-10.6z" fill="currentColor"/><circle cx="15.2" cy="8.8" r="1.8" fill="rgba(0,0,0,.4)"/><path d="M7 15.2 3.2 19M9 17.2l-2.6 3.6M5.2 13.8l-2.6 1.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/>',
+  liftoff: '<circle cx="12" cy="6" r="2.9" fill="currentColor"/><path d="M8.6 10h6.8v5.6H8.6z" fill="currentColor"/><path d="M4.5 9.5 7 7v7H4.5zM19.5 9.5 17 7v7h2.500z" fill="currentColor" opacity=".7"/><path d="M12 17.500v4M8.800 17.500l-1 3M15.200 17.500l1 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  midnight: '<circle cx="12" cy="13" r="7.4" fill="none" stroke="currentColor" stroke-width="2.200"/><path d="M12 13V8.200M12 13V10" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"/><path d="M12 1.500v2.200M4.600 3.600l1.500 1.700M19.400 3.600l-1.500 1.700" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="13" r="1.500" fill="currentColor"/>',
   santa: '<path d="M3 17c2-7 6-12 13-12 2 0 3.2 1.4 3 3-.2 1.6-1.6 2.6-3 2.4l1 6.6z" fill="currentColor"/><circle cx="18.6" cy="8.2" r="2.6" fill="#fff"/><rect x="2" y="16.5" width="16.5" height="4.5" rx="2.2" fill="#fff"/>',
   sleigh: '<path d="M3 8h4l2 5h9l2-4h2l-2 7H8z" fill="currentColor"/><path d="M4 19h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M8 16.5v2.5M17 16.5v2.5" stroke="currentColor" stroke-width="1.6"/>',
   giftstorm: '<rect x="3" y="12" width="8" height="8" rx="1" fill="currentColor"/><rect x="13" y="4" width="8" height="8" rx="1" fill="currentColor" opacity=".75"/><path d="M7 12v8M3 16h8M17 4v8M13 8h8" stroke="rgba(0,0,0,.35)" stroke-width="1.4"/><path d="M15 15l-2 4M19 15l-1 3M6 4 5 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',

@@ -29,6 +29,8 @@ const Game = (() => {
   let pads = [], grasps = [], slots = [], geysers = [], turrets = [];
   let clips = [], errors = [], glitchFx = 0;   // Glitch: cut & paste selections, error windows, screen tearing
   let sleighs = [], gifts = [], merry = null;   // Santa: the sleigh convoy, buff presents, the Merry Christmas finale
+  let lifts = [], midnights = [], nyWarn = [];   // Firework: strapped rockets, the Midnight clock; Midnight Rush's incoming shells
+  const shells = new FireworkShow(), skyShow = new FireworkShow();   // bursts in the fight, and the show behind the New Year islands
   let rhythmFreeze = false;   // Tempo's Encore: the world holds still while the song plays
   let dummyTimer = 0;
   let time = 0, timeScale = 1, slowmo = 0, hitstop = 0, shake = 0, hurtFlash = 0, healFlash = 0, acc = 0, endTimer = 0, realmFlash = 0;
@@ -102,7 +104,7 @@ const Game = (() => {
     Sfx.setRealm(realmIdx);
     hooks.onRealm && hooks.onRealm(realmIdx);
   }
-  const idleRealm = () => (realm && realm.id === 'winterfest' ? WINTER_REALM : realmIdx);
+  const idleRealm = () => (realm && realm.id === 'winterfest' ? WINTER_REALM : realm && realm.id === 'newyear' ? NEWYEAR_REALM : realmIdx);
 
   // variant reseeds island shapes so each stage looks a little different
   const ISLAND_MIN_W = 200;
@@ -158,7 +160,7 @@ const Game = (() => {
   function clearField() {
     fx.clear();
     enemies = []; projectiles = []; zones = []; waves = []; strikes = []; spawns = []; pickups = [];
-    eruptions = []; walls = []; mines = []; resonances = []; dragons = []; lavas = []; coils = []; links = []; pianos = []; blasts = []; rhythmFreeze = false; pads = []; grasps = []; slots = []; geysers = []; turrets = []; clips = []; errors = []; glitchFx = 0; sleighs = []; gifts = []; merry = null; fx.thin = 0;
+    eruptions = []; walls = []; mines = []; resonances = []; dragons = []; lavas = []; coils = []; links = []; pianos = []; blasts = []; rhythmFreeze = false; pads = []; grasps = []; slots = []; geysers = []; turrets = []; clips = []; errors = []; glitchFx = 0; sleighs = []; gifts = []; merry = null; fx.thin = 0; lifts = []; midnights = []; nyWarn = []; shells.clear();
     timeScale = 1; slowmo = 0; hitstop = 0; shake = 0; hurtFlash = 0; healFlash = 0; acc = 0;
     combo.n = 0; combo.t = 0; combo.best = 0;
     input.attack = false; input.queued = {}; vineSwing = null; enemyVines = []; booms = [];
@@ -206,10 +208,10 @@ const Game = (() => {
       waveIdx = -1;
     } else if (mode === 'event') {
       // Winterfest: one of the 20 event stages (or the first-time how-to)
-      stageDef = buildWinterStage(opts.i);
+      stageDef = opts.ny ? buildMidnightRush() : buildWinterStage(opts.i);   // or New Year's Midnight Rush
       run.twist = opts.tutorial ? 'none' : stageDef.twist;
       run.evI = opts.i;
-      setRealm(WINTER_REALM);
+      setRealm(stageDef.realm);
       buildArena(opts.tutorial ? { name: 'Snowfield', isl: [[800, 700, 760], [330, 590, 200], [1270, 590, 200], [800, 470, 200]] } : stageDef.arena, 5000 + opts.i * 13);
       waveIdx = -1;
     } else if (mode === 'duel') {
@@ -352,7 +354,7 @@ const Game = (() => {
     return [body, shade];
   }
 
-  const AI_KINDS = new Set(['nova', 'updraft', 'dash', 'wave', 'slam', 'strike', 'zone', 'blink', 'shield', 'heal', 'beam', 'projectile', 'pillars', 'orbit', 'pull', 'crush', 'resonance', 'fatal', 'rhythm', 'candymachine', 'sleigh', 'giftdrop']);
+  const AI_KINDS = new Set(['nova', 'updraft', 'dash', 'wave', 'slam', 'strike', 'zone', 'blink', 'shield', 'heal', 'beam', 'projectile', 'pillars', 'orbit', 'pull', 'crush', 'resonance', 'fatal', 'rhythm', 'candymachine', 'sleigh', 'giftdrop', 'liftoff', 'midnight']);
   function enemyKit(el, type, realmId) {
     const E = ELEMENT_BY_ID[el];
     if (!E) return { melee: type === 'caster' ? null : ENEMY_PUNCH, ranged: type === 'grunt' ? null : ENEMY_ROCK, powers: [] };
@@ -409,6 +411,7 @@ const Game = (() => {
     if (spec.hat) f.hat = spec.hat;
     // during Winterfest some foes everywhere else dress for the season too
     else if (!spec.rival && (mode === 'stage' || mode === 'endless') && Meta.winterLive() && Math.random() < (spec.type === 'boss' ? 0.6 : 0.35)) f.hat = pick(['santa', 'santa', 'elf', 'beanie', 'antlers']);
+    else if (!spec.rival && (mode === 'stage' || mode === 'endless') && Meta.newYearLive() && Math.random() < (spec.type === 'boss' ? 0.6 : 0.3)) f.hat = pick(['party', 'party', 'nyglasses']);
     if (spec.frenzy || spec.speedMul > 1) f.frenzy = true;
     if (run && run.twist === 'lowgrav') f.gMul = LOWGRAV;
     f.ai = { stats, thinkT: 0.6, kit: enemyKit(spec.element, spec.type, realm.id), boss: spec.boss || null, rival: !!spec.rival, summoned: 0, d: spec.d, jumpCd: 0 };
@@ -551,7 +554,7 @@ const Game = (() => {
     f.facing = Math.cos(ang) >= 0 ? 1 : -1;
     const m = !enemy ? mv : f.ai.rival ? Object.assign({}, mv, { windup: mv.windup * lerp(1.45, 0.95, Math.min(f.ai.d, 1.2)) + 0.02 })
       : Object.assign({}, mv, { windup: mv.windup * f.ai.stats.windupMul + 0.08 });
-    const lockKinds = { dive: 1, dragon: 1, sleigh: 1, nova: 1, beam: 1, strike: 1, zone: 1, heal: 1, shield: 1, slam: 1, pillars: 1, pull: 1, crush: 1, resonance: 1, wall: 1 };
+    const lockKinds = { dive: 1, dragon: 1, sleigh: 1, liftoff: 1, midnight: 1, nova: 1, beam: 1, strike: 1, zone: 1, heal: 1, shield: 1, slam: 1, pillars: 1, pull: 1, crush: 1, resonance: 1, wall: 1 };
     let comboStep = 0;
     if (mv.combo) {
       f.comboIdx = f.comboT > 0 ? (f.comboIdx + 1) % mv.combo.n : 0;
@@ -625,6 +628,9 @@ const Game = (() => {
           Sfx.cast(el);
           break;
         }
+        // Skyrocket: every third shot is a golden shell
+        const G = mv.gold, big = G && (f.fwShot = (f.fwShot || 0) + 1) % G.every === 0;
+        const shot = big ? (mv.goldMv || (mv.goldMv = Object.assign({}, mv, G, { golden: true }))) : mv;
         const n = mv.count || 1;
         for (let i = 0; i < n; i++) {
           const a = mv.radial ? i / n * TAU : f.aim + (i - (n - 1) / 2) * (mv.spread || 0);
@@ -633,7 +639,7 @@ const Game = (() => {
           if (mv.flat) { x = f.root.x + f.facing * 40; y = f.root.y - 60; vx = f.facing * mv.speed; vy = 0; }
           if (mv.radial) { const c = f.center(); x = c.x + Math.cos(a) * 30; y = c.y + Math.sin(a) * 30; }
           const suit = mv.cards ? Math.floor(Math.random() * 4) : -1;
-          const pr = { owner: f, team: f.team, mv, el, x, y, px: x, py: y, vx, vy, r: mv.radius, life: mv.life || 3, hitSet: new Set(), tickT: new Map(), rot: rand(0, 6), trail: [], age: 0, bounces: 0, suit };
+          const pr = { owner: f, team: f.team, mv: shot, el, x, y, px: x, py: y, vx, vy, r: shot.radius, life: mv.life || 3, hitSet: new Set(), tickT: new Map(), rot: rand(0, 6), trail: [], age: 0, bounces: 0, suit };
           if (mv.spreadTargets) {
             const foes = opponents(f).filter(t => t.alive && !blocked(t)).sort((a, b) => Math.abs(a.root.x - f.root.x) - Math.abs(b.root.x - f.root.x));
             if (foes.length) pr.target = foes[i % foes.length];
@@ -738,6 +744,8 @@ const Game = (() => {
       }
       case 'sleigh': startSleighs(f, mv, el); break;
       case 'giftdrop': dropGifts(f, mv, el, act.tx, act.ty); break;
+      case 'liftoff': startLiftoff(f, mv, el); break;
+      case 'midnight': startMidnight(f, mv, el, act.tx, act.ty); break;
       case 'orbit':
         f.orbit = { t: mv.dur, mv, el, a: 0, hit: new Map() };
         Sfx.charge();
@@ -1579,7 +1587,7 @@ const Game = (() => {
         for (const e of aliveEnemies()) { const ec = e.center(); e.die(0, -300, P.PELVIS); fx.burst(ec.x, ec.y, e.accent, 18, 300); fx.ring(ec.x, ec.y, e.accent, 90, 0.45, 8); }
       }
     }
-    if (run && run.ev) eventKill(t, c);
+    if (run && run.ev) eventKill(t, c, ringout);
     if (t.traits) traitDeath(t, c, ringout);
     hooks.onKill && hooks.onKill(t, ringout);
     if (state === 'play' && aliveEnemies().length === 0 && spawns.length === 0) waveCleared();
@@ -1931,7 +1939,14 @@ const Game = (() => {
       fx.burst(x, y, '#8dfc9a', 12, 260, { kind: 'drop', add: false });
     }
     const blast = mv.explode || mv.endBlast;
-    if (blast) {
+    if (blast && mv.style === 'fwrocket') {
+      const gold = mv.golden;
+      fwBurst(x, y, blast.r * (gold ? 1.25 : 1.05), { type: gold ? 'chrys' : pick(['peony', 'ring', 'crackle', 'star', 'heart', 'double']), color: gold ? '#ffd15c' : p.fwc, dense: (gold ? 1 : 0.7) * LITE });
+      if (gold) fwBurst(x, y, blast.r * 0.7, { type: 'ring', color: '#ffffff' });
+      Sfx.nyBoom(gold ? 0.95 : 0.45); if (gold) Sfx.nyCrackle();
+      shake = Math.max(shake, gold ? 10 : 5);
+      fwBlast(p.owner, x, y, blast, p.el);
+    } else if (blast) {
       nova(p.owner, x, y, { radius: blast.r, dmg: blast.dmg, knock: blast.knock, lift: blast.lift != null ? blast.lift : 0.5 }, p.el);
       if (p.el === 'earth') fx.chunks(x, y, '#9b7653', 16, 480, 10);
     }
@@ -2353,6 +2368,7 @@ const Game = (() => {
     }
     dragons = dragons.filter(d => d.t < d.mv.dur + 0.6);
     updateSanta(dt);
+    updateFireworks(dt);
 
     const fighters = player ? enemies.concat([player]) : enemies;
     for (const f of fighters) {
@@ -3374,11 +3390,139 @@ const Game = (() => {
     }
   }
 
+  /* --------------------------------------------------------- Firework
+     Lift Off straps a rocket to each foe; Midnight dims the sky, sweeps a giant clock to twelve
+     and rains a finale of shells. All the sparks come from one FireworkShow (js/newyear.js). */
+  const LITE = matchMedia('(pointer: coarse)').matches ? 0.65 : 1;   // fewer sparks on phones
+  function fwBurst(x, y, size, o = {}) { shells.burst(x, y, Object.assign({ size, dense: (merry ? 0.4 : 1) * LITE }, o)); }
+  // the damage of a burst, without nova's own ring and whoosh on top of the sparks
+  function fwBlast(f, x, y, B, el, hits, cap = 9) {
+    for (const t of opponents(f)) {
+      if (blocked(t) || t.gone || !t.alive) continue;
+      const c = t.center();
+      if (dist(x, y, c.x, c.y) > B.r + 30 * t.s) continue;
+      if (hits) { const n = hits.get(t) || 0; if (n >= cap) continue; hits.set(t, n + 1); }
+      applyHit(f, t, { mv: null, el, dmg: B.dmg, knock: B.knock, lift: B.lift, dirX: Math.sign(c.x - x) || f.facing, dirY: 0, idx: P.PELVIS, px: c.x, py: c.y });
+    }
+  }
+  function startLiftoff(f, mv, el) {
+    const c = f.center();
+    const foes = opponents(f).filter(t => t.alive && !blocked(t) && !t.gone && !t.engulf && !lifts.some(l => l.t === t) && dist(t.center().x, t.center().y, c.x, c.y) < mv.radius)
+      .sort((a, b) => dist(a.center().x, a.center().y, c.x, c.y) - dist(b.center().x, b.center().y, c.x, c.y)).slice(0, mv.n);
+    if (!foes.length) { Sfx.denied(); f.cds[mv.id] = 0.5; return; }
+    foes.forEach((t, i) => {
+      const tc = t.center();
+      lifts.push({ owner: f, mv, el, t, age: -i * 0.06, fly: -1, tick: 0, power: t.kind === 'boss' ? 0.35 : t.isPlayer || t.ai && t.ai.rival ? 0.55 : t.kind === 'brute' ? 0.8 : 1, x: tc.x, y: tc.y, col: NY_COLS[i % NY_COLS.length] });
+      fx.arc(f.hand().x, f.hand().y, tc.x, tc.y, '#ffd15c', 0.18);
+    });
+    Sfx.charge();
+  }
+  function startMidnight(f, mv, el, tx, ty) {
+    midnights.push({ owner: f, mv, el, t: 0, n: 0, next: mv.wait, x: f.center().x, y: Math.max(f.center().y - 90, 230), tx, ty, hits: new Map(), tick: 0 });
+    Sfx.nyTick(0);
+  }
+  function updateFireworks(dt) {
+    shells.update(dt);
+    for (const L of lifts) {
+      const t = L.t, mv = L.mv;
+      L.age += dt;
+      if (!t.alive || t.gone) { if (L.fly < 0 || t.gone) { L.dead = true; continue; } }
+      const c = t.center(); L.x = c.x; L.y = c.y;
+      if (L.fly < 0) {
+        const step = Math.floor(Math.max(0, L.age) / (mv.fuse / 3));
+        if (L.age > 0 && step >= L.tick && L.tick < 3) { L.tick++; fx.text(c.x, c.y - 105 * t.s, String(4 - L.tick), L.col, 26 + L.tick * 5, { dur: 0.3, life: 0.4, max: 0.4 }); Sfx.nyTick(L.tick % 2); }
+        if (Math.random() < dt * 45) fx.add({ kind: 'spark', x: c.x - t.facing * 18, y: c.y + 34 * t.s, vx: rand(-90, 90), vy: rand(20, 160), color: pick(['#ffe9a8', '#ff9a4a']), size: rand(2, 4), life: 0.25 });
+        if (L.age < mv.fuse) continue;
+        L.fly = 0; L.y0 = c.y; t.action = null; Sfx.nyRise(); shake = Math.max(shake, 7);
+        fx.burst(c.x, c.y + 40, '#ffb347', 14, 300, { kind: 'flame', size: 9 }); fx.ring(c.x, c.y + 40, '#ffd15c', 70, 0.3, 6);
+      }
+      L.fly += dt;
+      const v = -mv.launch * Math.sqrt(L.power), up = 0.46;
+      if (t.mode === 'active') { t.root.vy = v; t.root.vx *= Math.pow(0.05, dt); t.root.grounded = false; t.root.plat = null; t.knockT = Math.max(t.knockT || 0, 0.25); }
+      else { const q = t.pts[P.PELVIS]; if ((q.y - q.py) * 60 > v * 0.6) t.impulse(P.PELVIS, 0, v * 0.3, 1); }
+      for (let i = 0; i < 2; i++) fx.add({ kind: 'flame', x: c.x + rand(-7, 7), y: c.y + 44 * t.s, vx: rand(-50, 50), vy: rand(180, 420), color: pick(['#ffd15c', '#ff8a3d', '#fff1c4']), size: rand(6, 10), life: rand(0.2, 0.38), drag: 2 });
+      if (L.fly < up * (0.6 + L.power * 0.4) && c.y > 95) continue;
+      L.dead = true;
+      if (t.mode === 'active') t.root.vy = -120;
+      fwBurst(c.x, c.y, mv.blast.r * 1.25, { type: pick(['peony', 'double', 'chrys']), color: L.col }); fwBurst(c.x, c.y, mv.blast.r * 0.9, { type: 'ring', color: '#ffffff' });
+      Sfx.nyBoom(0.9); shake = Math.max(shake, 11); hitstop = Math.max(hitstop, 0.04);
+      applyHit(L.owner, t, { mv, el: L.el, dmg: mv.dmg, knock: mv.knock, lift: mv.lift, dirX: Math.sign(c.x - L.owner.root.x) || 1, dirY: 0, idx: P.PELVIS, px: c.x, py: c.y });
+      const near = new Map([[t, 9]]);
+      fwBlast(L.owner, c.x, c.y, mv.blast, L.el, near);
+    }
+    if (lifts.length) lifts = lifts.filter(l => !l.dead);
+    for (const M of midnights) {
+      const mv = M.mv;
+      M.t += dt;
+      if (M.t < mv.wait) { M.tick -= dt; if (M.tick <= 0) { M.tick = lerp(0.24, 0.08, M.t / mv.wait); Sfx.nyTick((M.alt = !M.alt) ? 1 : 0); } continue; }
+      if (!M.struck) {
+        M.struck = true; Sfx.nyChime(0); Sfx.nyBoom(1.2); shake = Math.max(shake, 14); realmFlash = Math.max(realmFlash, merry ? 0.05 : 0.4);
+        fwBurst(M.x, M.y, 190, { type: 'chrys', color: '#ffd15c' }); fwBurst(M.x, M.y, 120, { type: 'ring', color: '#ffffff' });
+        if (M.owner.isPlayer && !M.owner.src && !preview) shells.burst(800, 105, { type: 'shape', pts: nyTextPoints(String(new Date(Date.now()).getFullYear()), 420, 9), color: '#ffe2a0', size: 90, life: 2.2, lw: 1.1 });
+      }
+      M.next -= dt;
+      while (M.n < mv.n && M.t - mv.wait > M.n * 0.1) {
+        const i = M.n++, foes = opponents(M.owner).filter(t => t.alive && !blocked(t) && !t.gone);
+        let x, y;
+        if (foes.length && i % 4 !== 3) { const c = foes[i % foes.length].center(); x = c.x + rand(-45, 45); y = c.y + rand(-55, 25); }
+        else { x = M.tx + rand(-260, 260); y = M.ty + rand(-150, 60); }
+        shells.launch(x + rand(-220, 220), view.y0 - 40, x, y, { dur: 0.3, type: NY_SHOW[i % NY_SHOW.length], color: NY_COLS[i % NY_COLS.length], size: mv.radius * 1.15, dense: (merry ? 0.4 : 0.9) * LITE, onBurst: () => {
+          if (state === 'done') return;
+          Sfx.nyBoom(i === mv.n - 1 ? 1.2 : 0.6); if (i % 4 === 0) Sfx.nyCrackle(); shake = Math.max(shake, 8);
+          fwBlast(M.owner, x, y, { r: mv.radius, dmg: mv.dmg, knock: mv.knock, lift: mv.lift }, M.el, M.hits, mv.maxHits);
+        } });
+      }
+    }
+    if (midnights.length) midnights = midnights.filter(M => M.t < M.mv.wait + 2.4);
+  }
+  function drawFireworks(c) {
+    for (const M of midnights) {
+      const mv = M.mv, u = clamp(M.t / mv.wait, 0, 1), open = easeOutBack(Math.min(1, M.t / 0.22)), after = clamp((M.t - mv.wait) / 0.4, 0, 1), a = (1 - after) * Math.min(1, M.t / 0.15);
+      if (a <= 0 || merry) continue;
+      const R = 118 * open * (1 + after * 0.8), ang = easeInOut(u);
+      c.save(); c.translate(M.x, M.y);
+      c.globalCompositeOperation = 'lighter'; Glow.draw(c, '#ffd15c', 0, 0, R * 2, 0.35 * a); c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = a * 0.55; c.fillStyle = '#141a46'; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fill();
+      c.globalAlpha = a; c.strokeStyle = '#ffd98a'; c.lineWidth = 5; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke();
+      for (let i = 1; i <= 12; i++) { const q = i / 12 * TAU, on = u * 12 >= i - 0.4, r1 = R * 0.84; c.fillStyle = on ? '#fff6dc' : 'rgba(255,217,138,0.35)'; c.beginPath(); c.arc(Math.sin(q) * r1, -Math.cos(q) * r1, i % 3 ? 4 : 6.5, 0, TAU); c.fill(); }
+      c.restore(); c.globalAlpha = a;
+      NewYearArt.hands(c, ang * 720 - 0.001, { at: { x: M.x, y: M.y, r: R * 0.86 }, color: '#fff1c8' });
+      c.globalAlpha = 1;
+    }
+    for (const L of lifts) {
+      if (L.age < 0) continue;
+      const t = L.t, s = t.s, k = easeOutBack(Math.min(1, L.age / 0.18)), x = L.x - t.facing * 15 * s, y = L.y - 6, jit = L.fly >= 0 ? rand(-1.5, 1.5) : 0;
+      c.save(); c.translate(x + jit, y); c.scale(s * k, s * k);
+      c.fillStyle = '#31408f'; c.beginPath(); c.moveTo(-9, 12); c.lineTo(-18, 30); c.lineTo(-7, 26); c.moveTo(9, 12); c.lineTo(18, 30); c.lineTo(7, 26); c.fill();
+      c.fillStyle = L.col; c.beginPath(); c.roundRect(-9, -28, 18, 56, 3); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.85)'; c.fillRect(-9, -14, 18, 5); c.fillRect(-9, 6, 18, 5);
+      c.fillStyle = 'rgba(0,0,0,0.16)'; c.fillRect(3, -28, 6, 56);
+      c.fillStyle = '#fff1c4'; c.beginPath(); c.moveTo(-12, -27); c.lineTo(0, -46); c.lineTo(12, -27); c.closePath(); c.fill();
+      if (L.fly < 0) {
+        const left = 1 - clamp(L.age / L.mv.fuse, 0, 1);
+        c.strokeStyle = '#e8d9b8'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 28); c.quadraticCurveTo(4, 36, 2 + 10 * left, 30 + 18 * left); c.stroke();
+        c.globalCompositeOperation = 'lighter'; Glow.draw(c, '#ffb347', 2 + 10 * left, 30 + 18 * left, 16, 0.9);
+      }
+      c.restore();
+    }
+    // Midnight Rush: where the next shells will land
+    for (const w of nyWarn) {
+      const u = clamp(w.t / w.dur, 0, 1), y = w.isl.top, x = w.isl.x + w.ox;
+      c.globalAlpha = 0.16 + u * 0.16; c.fillStyle = '#ff5f6f'; c.beginPath(); c.ellipse(x, y - 2, w.r, 13, 0, 0, TAU); c.fill();
+      c.globalAlpha = 0.95; c.strokeStyle = '#ff8a94'; c.lineWidth = 3; c.beginPath(); c.ellipse(x, y - 2, w.r, 13, 0, 0, TAU); c.stroke();
+      c.strokeStyle = '#ffe9a8'; c.beginPath(); c.ellipse(x, y - 2, Math.max(1, w.r * (1 - u)), Math.max(1, 13 * (1 - u)), 0, 0, TAU); c.stroke();
+      c.globalAlpha = 0.5 + 0.4 * Math.sin(time * 18); c.fillStyle = '#ffe9a8'; c.beginPath(); c.moveTo(x - 9, y - 58); c.lineTo(x + 9, y - 58); c.lineTo(x, y - 42); c.closePath(); c.fill();
+      c.globalAlpha = 1;
+    }
+    shells.draw(c, 1, !!merry);
+  }
+
   function drawSpecials(c) {
     drawGeysers(c);
     drawNewPowers(c);
     drawGlitch(c);
     drawSanta(c);
+    drawFireworks(c);
     for (const d of dragons) drawDragon(c, d);
     for (const e of eruptions) {
       if (e.done) continue;
@@ -3523,6 +3667,7 @@ const Game = (() => {
   const GIFT_COLS = [['#e2394b', '#ffd34d'], ['#2f9e62', '#ffffff'], ['#4f8cff', '#ffd34d'], ['#ffcf4a', '#e2394b'], ['#b46bff', '#7fe0ff']];
   function setupEvent(tutorial) {
     const def = stageDef, i = run.evI;
+    if (def.ny) { run.ev = { mode: 'midnight', ny: { left: def.n, score: 0, strike: 7, sec: 99 }, n: def.n, d: def.d, trickleT: 1, spawned: 0 }; return; }
     const ev = run.ev = { mode: tutorial ? 'tut' : def.mode, n: def.n, d: def.d, gifts: null, snow: null, left: 0, trickleT: 2.2, spawned: 0, tut: null };
     if (tutorial) { ev.tut = { phase: 'intro' }; return; }
     if (def.mode === 'gifts') { ev.gifts = { need: def.n, got: 0, list: [], spawnT: 0.4 }; }
@@ -3548,9 +3693,14 @@ const Game = (() => {
     const [col, rib] = pick(GIFT_COLS);
     run.ev.gifts.list.push({ isl, ox: clamp(x - isl.x, -isl.w * 0.42, isl.w * 0.42), t: 0, col, rib, born: 0 });
   }
-  function eventKill(t, c) {
+  function eventKill(t, c, ringout) {
     const ev = run.ev;
     hooks.onEventKill && hooks.onEventKill();
+    if (ev.ny && ev.ny.left > 0) {
+      const pts = (ringout ? 2 : 1) * (ev.ny.left <= 10 ? 2 : 1);
+      ev.ny.score += pts;
+      const at = player ? player.head() : c; fx.text(clamp(ringout ? at.x : c.x, 60, W - 60), clamp((ringout ? at.y : c.y) - 70, 90, H - 90), '+' + pts, '#ffd15c', 24 + pts * 5, { dur: 0.9 });
+    }
     // Gift Rush: a defeated Krampling sometimes drops a present
     if (ev.gifts && ev.gifts.got + ev.gifts.list.length < ev.gifts.need + 1 && Math.random() < 0.35 && !t.gone) giftAt(c.x, c.y);
   }
@@ -3595,6 +3745,7 @@ const Game = (() => {
         card('rewards', () => { T.phase = 'done'; Save.data.winter.tutDone = true; Save.save(); win(); });
       }
     }
+    if (ev.ny) { updateMidnightRush(ev, dt); return; }
     // ---- presents
     const g = ev.gifts;
     if (g) {
@@ -3638,6 +3789,65 @@ const Game = (() => {
         win();
       }
     }
+  }
+  /* New Year's Midnight Rush (see js/newyear.js): survive to the last stroke, score on the way */
+  function updateMidnightRush(ev, dt) {
+    const N = ev.ny, last = N.left <= 10;
+    N.left = Math.max(0, N.left - dt);
+    ev.cap = N.left > 42 ? 3 : last ? 5 : 4;
+    if (last) ev.trickleT -= dt * 0.8;
+    trickle(dt, false);
+    // incoming fireworks: marked on the ground first, then they hit everyone standing there
+    N.strike -= dt;
+    if (N.strike <= 0 && N.left > 2) {
+      N.strike = last ? 1.7 : rand(3.6, 5);
+      const n = last ? 2 : N.left < 35 ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const isl = i === 0 && player && player.root.plat ? player.root.plat : pick(islands);
+        const at = i === 0 && player && player.root.plat ? player.root.x - isl.x + rand(-70, 70) : rand(-isl.w * 0.4, isl.w * 0.4);
+        nyWarn.push({ isl, ox: clamp(at, -isl.w / 2 + 40, isl.w / 2 - 40), t: -i * 0.25, dur: 1.35, r: 92, col: pick(NY_COLS) });
+      }
+      Sfx.telegraph();
+    }
+    for (const w of nyWarn) {
+      w.t += dt;
+      const x = w.isl.x + w.ox, y = w.isl.top - 34;
+      if (!w.shot && w.t > w.dur - 0.32) { w.shot = true; shells.launch(x + rand(-160, 160), view.y0 - 40, x, y, { dur: 0.32, type: pick(['peony', 'chrys', 'double', 'palm']), color: w.col, size: 135, dense: LITE }); }
+      if (w.t < w.dur) continue;
+      w.dead = true; Sfx.nyBoom(0.9); shake = Math.max(shake, 9);
+      for (const t of player ? aliveEnemies().concat(player) : aliveEnemies()) {
+        const c = t.center();
+        if (!t.alive || t.gone || Math.abs(c.x - x) > w.r + 18 * t.s || Math.abs(c.y - y) > 125) continue;
+        applyHit(t.isPlayer ? null : player, t, { mv: null, el: 'firework', dmg: t.isPlayer ? 13 : 16, knock: t.isPlayer ? 420 : 560, lift: 0.8, dirX: Math.sign(c.x - x) || 1, dirY: 0, idx: P.PELVIS, px: c.x, py: c.y });
+      }
+    }
+    if (nyWarn.length) nyWarn = nyWarn.filter(w => !w.dead);
+    if (state !== 'play') return;   // a shell can finish the hero off
+    // the last ten seconds are counted out loud, for double points
+    const s = Math.ceil(N.left);
+    if (s !== N.sec) {
+      if (s === 10) hooks.onToast && hooks.onToast('DOUBLE POINTS!', true);
+      N.sec = s; N.secT = 0;
+      if (s <= 10 && s > 0) { Sfx.nyTick(s % 2); if (s <= 3) Sfx.count(s); }
+    }
+    N.secT += dt;
+    if (N.left > 0) return;
+    // midnight: every foe left goes up with the fireworks
+    spawns.length = 0; nyWarn = [];
+    for (const e of aliveEnemies()) { const c = e.center(); fwBurst(c.x, c.y, 130, { type: 'peony' }); e.die(rand(-200, 200), -700, P.PELVIS); }
+    for (let i = 0; i < 9; i++) shells.launch(rand(300, 1300), 640, view.x0 + view.w * (0.1 + 0.8 * ((i * 0.618) % 1)), rand(120, 330), { delay: i * 0.13, dur: 0.6, size: rand(130, 190), dense: LITE, onBurst: () => Sfx.nyBoom(0.6) });
+    shells.burst(800, 112, { type: 'shape', pts: nyTextPoints(String(stageDef.year || new Date(Date.now()).getFullYear()), 560, 9), color: '#ffe2a0', size: 90, life: 3, lw: 1.2 });
+    Sfx.nyChime(0); Sfx.nyCrackle(); realmFlash = Math.max(realmFlash, 0.5); shake = Math.max(shake, 14);
+    N.over = true;
+    win();
+  }
+  // the big numerals of the last ten seconds, behind the HUD
+  function drawMidnightCount(c) {
+    const N = run && run.ev && run.ev.ny;
+    if (!N || state !== 'play' || N.left > 10 || N.left <= 0) return;
+    const u = clamp(N.secT, 0, 1), fs = Math.min(view.cw, view.ch) * 0.42 * lerp(1.35, 1, easeOut(Math.min(1, u * 4)));
+    c.save(); c.globalAlpha = 0.34 * (1 - u * u); c.font = `900 ${fs}px Rubik, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = N.left <= 3 ? '#ff8a94' : '#ffe2a0';
+    c.fillText(String(N.sec), view.cw / 2, view.ch * 0.42); c.restore();
   }
   function hitSnowman(e, dmg) {
     const S = run.ev.snow;
@@ -3732,6 +3942,7 @@ const Game = (() => {
   // gold edge arrows for presents outside the zoomed camera
   function drawEventScreen(c) {
     const ev = run && run.ev;
+    drawMidnightCount(c);
     if (!ev || !ev.gifts || state !== 'play') return;
     const cw = view.cw, ch = view.ch, m = 30;
     for (const p of ev.gifts.list) {
@@ -3749,6 +3960,7 @@ const Game = (() => {
   function eventObjective() {
     const ev = run && run.ev;
     if (!ev) return null;
+    if (ev.ny) return { kind: 'midnight', left: ev.ny.left, score: ev.ny.score };
     if (ev.gifts) return { kind: 'gifts', cur: Math.min(ev.gifts.got, ev.gifts.need), max: ev.gifts.need };
     if (ev.snow) return { kind: 'snowman', hp: ev.snow.hp / ev.snow.max, left: ev.left };
     if (ev.tut) return { kind: 'tut' };
@@ -3821,7 +4033,8 @@ const Game = (() => {
       if (res.won && (mode === 'stage' || mode === 'event')) res.stars = hpRatio >= 0.65 && run.falls === 0 ? 3 : hpRatio >= 0.3 ? 2 : 1;
       if (mode === 'endless') res.bestKills = Save.data.endlessBest;
       // a Winterfest result needs its stage to draw, modded or not (without it the result screen never opened)
-      if (mode === 'event') { res.evI = run.evI; res.evMode = stageDef.mode; res.tutorial = !!(run.ev && run.ev.tut); }
+      if (mode === 'event' && stageDef.ny) { res.ny = true; res.score = run.ev.ny.score; res.stars = res.won ? MIDNIGHT.stars.filter(n => res.score >= n).length : 0; }
+      else if (mode === 'event') { res.evI = run.evI; res.evMode = stageDef.mode; res.tutorial = !!(run.ev && run.ev.tut); }
       hooks.onEnd && hooks.onEnd(res);
       return;
     }
@@ -3835,7 +4048,20 @@ const Game = (() => {
       res.essence += res.bonus;
       if (rec.firstClear) res.unlocked = elementUnlockedBy(run.r, run.s);
     }
-    if (mode === 'event') {
+    if (mode === 'event' && stageDef.ny) {
+      // Midnight Rush: stars come from the score
+      const score = run.ev.ny.score;
+      res.ny = true; res.score = score;
+      if (res.won) {
+        res.stars = MIDNIGHT.stars.filter(n => score >= n).length;
+        const rec = Meta.recordRush(score, res.stars);
+        res.best = rec.best; res.newStars = Math.max(0, res.stars - rec.prevStars);
+        res.bonus = Math.round((14 + Math.min(score, 30) + res.newStars * 8) * pStats.essenceMul);
+        res.essence += res.bonus;
+        if (res.stars >= MIDNIGHT.hatStars && Cosmetics.grant('hat', 'nytopper')) res.hat = 'nytopper';
+        if (res.newStars && res.stars === 3) Platform.happytime();
+      }
+    } else if (mode === 'event') {
       res.evI = run.evI; res.evMode = stageDef.mode; res.tutorial = !!(run.ev && run.ev.tut);
       if (res.won) {
         res.stars = hpRatio >= 0.65 && run.falls === 0 ? 3 : hpRatio >= 0.3 ? 2 : 1;
@@ -3979,6 +4205,8 @@ const Game = (() => {
         : k === 'pillars' ? adx < 520 && Math.abs(dy) < 90
         : k === 'sleigh' ? adx < 700 && Math.abs(dy) < 120
         : k === 'giftdrop' ? dd < 620
+        : k === 'liftoff' ? dd < 440
+        : k === 'midnight' ? dd < 750
         : k === 'orbit' ? dd < 220
         : k === 'pull' ? dd < 400 && dd > 120
         : k === 'crush' ? !player.root.grounded && dd < 650
@@ -4614,6 +4842,7 @@ const Game = (() => {
     while (acc >= STEP && steps < 10) { acc -= STEP; steps++; step(STEP); }
     if (steps >= 10) acc = 0;
     amb.update(realDt * timeScale, view);
+    if (realm.fireworks) { skyShow.ambient(realDt, view); skyShow.update(realDt * timeScale); }
     updateCam(realDt, false);
   }
 
@@ -4914,6 +5143,21 @@ const Game = (() => {
       c.drawImage(bg, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
       drawLiveSand(c, bg, pxScale, sx, sy, sw, sh);
     } else { c.drawImage(bg, 0, 0, canvas.width, canvas.height); drawLiveSand(c, bg, pxScale, 0, 0, bg.width, bg.height); }
+    if (realm.fireworks) {
+      // New Year: hands and fireworks are drawn in the backdrop's own space, so they stay on the
+      // clock however the camera sits. On the menu the city slides out from under the button column.
+      const off = Math.round((cam.sx || 0) * dpr), zp = cam.z > 1.001 ? 1 + (cam.z - 1) * 0.4 : 1, sw = bg.width / zp, sh = bg.height / zp;
+      if (off > 0) { c.save(); c.scale(-1, 1); c.drawImage(bg, 0, 0, bg.width, bg.height, -off, 0, canvas.width, canvas.height); c.restore(); c.drawImage(bg, off, 0, canvas.width, canvas.height); }
+      const fx = zp > 1 ? (cam.x * view.scale + view.ox) / view.cw : 0.5, fy = zp > 1 ? (cam.y * view.scale + view.oy) / view.ch : 0.5;
+      const sx = off > 0 ? 0 : clamp(fx * bg.width - sw / 2, 0, bg.width - sw), sy = off > 0 ? 0 : clamp(fy * bg.height - sh / 2, 0, bg.height - sh);
+      const kx = canvas.width / (off > 0 ? bg.width : sw), ky = canvas.height / (off > 0 ? bg.height : sh);
+      c.save();
+      c.setTransform(pxScale * kx, 0, 0, pxScale * ky, (-view.x0 * pxScale - sx) * kx + Math.max(0, off), (-view.y0 * pxScale - sy) * ky);
+      // the tower's clock counts Midnight Rush down for real; on the menu it tells the player's own time
+      const N = run && run.ev && run.ev.ny, d = N ? null : new Date(Date.now());
+      NewYearArt.live(c, skyShow, view, N ? -N.left / 60 * 12 : d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60, N ? 60 - Math.ceil(N.left) : d.getSeconds());
+      c.restore();
+    }
     const sk = shake > 0 && Save.data.settings.shake ? shake * 0.6 : 0;
     const k = cam.k * dpr;
     const shakeX = rand(-sk, sk), shakeY = rand(-sk, sk);
@@ -4921,6 +5165,10 @@ const Game = (() => {
     c.setTransform(k, 0, 0, k, (cam.ox + shakeX) * dpr, (cam.oy + shakeY) * dpr);
 
     amb.drawBack(c, view, time);
+    if (midnights.length && !merry) {
+      let k = 0; for (const M of midnights) k = Math.max(k, Math.min(1, M.t / 0.3) * clamp((M.mv.wait + 1.9 - M.t) / 0.6, 0, 1));
+      c.fillStyle = `rgba(6,8,30,${0.62 * k})`; c.fillRect(view.x0, view.y0, view.w, view.h);
+    }
     for (const z of zones) drawZoneT(c, z, true);
     for (const isl of islands) isl.draw(c, realm, time);
     if (stageDef && stageDef.map) MapKit.drawWorld(c, stageDef.map, islands, time, run && run.gUsed);

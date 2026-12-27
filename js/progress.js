@@ -41,6 +41,8 @@ const Save = (() => {
     // Winterfest (the yearly December event): its 20-stage chapter keeps its stars across years;
     // the how-to plays once ever
     winter: { stars: {}, tutDone: false },
+    // New Year (the yearly January event): this year's resolutions (progress per task) and Midnight Rush bests
+    newyear: { y: 0, prog: [], best: 0, stars: 0 },
   });
   let data = fresh();
 
@@ -61,6 +63,8 @@ const Save = (() => {
         data.cos = Object.assign(fresh().cos, d.cos || {});
         data.items = Object.assign(fresh().items, d.items || {});
         data.winter = Object.assign(fresh().winter, d.winter || {});
+        data.newyear = Object.assign(fresh().newyear, d.newyear || {});
+        if (!Array.isArray(data.newyear.prog)) data.newyear.prog = [];
         if (!Array.isArray(data.owned)) data.owned = ['wind'];
       }
     } catch (e) { data = fresh(); }

@@ -580,6 +580,9 @@ const DECOR = {
   },
 };
 
+// the New Year night city paints its whole backdrop itself (js/newyear.js)
+DECOR.newyear = { full: (g, realm, x0, x1, y0, y1) => NewYearArt.backdrop(g, realm, x0, x1, y0, y1) };
+
 /* ------------------------------------------------------------------ backdrop */
 const Backdrop = (() => {
   let canvas = null, key = '';
@@ -830,6 +833,7 @@ class Ambience {
     else if (r === 'sprinkle') { p.vx = rand(8, 26); p.vy = 34 + p.s * 40; p.c = Math.floor(rand(0, 5)); }   // candy sprinkles tumbling down
     else if (r === 'rain') { p.vx = -180; p.vy = rand(900, 1200); }
     else if (r === 'grit') { p.x = anywhere ? x : view.x0 - 50; p.y = rand(top, bot); p.vx = rand(260, 520); p.vy = rand(-20, 30); }   // wind-blown sand
+    else if (r === 'lantern') { p.y = anywhere ? rand(top, bot) : bot; p.vx = rand(-7, 7); p.vy = -10 - p.s * 14; }   // paper lanterns drifting up
     else { // embers + motes rise
       p.y = anywhere ? rand(top, bot) : bot; p.vx = rand(-12, 12); p.vy = r === 'ember' ? rand(-70, -30) : rand(-40, -15);
     }
@@ -847,6 +851,11 @@ class Ambience {
       }
     }
     ctx.globalAlpha = 1;
+    if (r.ambient === 'lantern') for (const p of this.parts) {
+      const x = p.x + Math.sin(p.t * 0.6 + p.ph) * 14, q = 4 + p.s * 4;
+      ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, '#ff9f4a', x, p.y, q * 3.6, 0.34); ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = '#ffc27a'; ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.roundRect(x - q * 0.5, p.y - q * 0.7, q, q * 1.35, q * 0.4); ctx.fill(); ctx.globalAlpha = 1;
+    }
     if (this.bolt) {
       ctx.strokeStyle = rgba('#e8e4ff', this.bolt.life * 2);
       ctx.lineWidth = 3;
@@ -917,6 +926,8 @@ class Ambience {
         ctx.arc(p.x, p.y, r, 0, Math.PI, true); ctx.quadraticCurveTo(p.x - r, p.y + r * 0.6, p.x, p.y + r * 2.6); ctx.fill();
       }
       ctx.globalAlpha = 1;
+    } else if (kind === 'lantern') {
+      /* drawn behind the islands, see drawBack */
     } else if (kind === 'shard') {
       // slow glinting crystal flecks drifting up through the cavern
       for (const p of this.parts) {

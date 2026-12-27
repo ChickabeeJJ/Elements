@@ -94,6 +94,9 @@ const Icons = (() => {
     boulder: `<path d="M6 7.5 11 4l6 1.5 3.5 5-1 6.5L14 21l-6.5-1L3.5 15l.5-5z" ${F}/><path d="M9 10l3 2 4-1M12 12l-1 5" stroke="rgba(0,0,0,.3)" stroke-width="1.5" fill="none"/>`,
     quake: `<path d="M2 15.5h20V21H2z" ${F}/><path d="M12.5 15.5 10.5 18l2.4 1-1.6 2" stroke="rgba(0,0,0,.45)" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M12 2.5v8.5M7.8 7.6 12 11.8l4.2-4.2" ${S} stroke-width="3"/>`,
     shards: `<path d="M2 16 17.5 7.8l-2.3 4.8zM3 21.6l17-5.3-3.3 3.8zM4 10.4 18.2 2l-2 4.3z" ${F}/>`,
+    fireworkUi: ICON_PATHS.firework,
+    // Sparks, the New Year event's tokens
+    spark: `<path d="M12 2.5c.7 5.400 3.400 8.300 9.500 9.500-6.100 1.200-8.800 4.100-9.500 9.500-.7-5.400-3.400-8.300-9.500-9.500 6.100-1.200 8.800-4.100 9.500-9.500z" ${F}/><circle cx="19" cy="5" r="1.700" ${F}/><circle cx="5.200" cy="18.800" r="1.400" ${F}/>`,
     snow: ICON_PATHS.frost,
     lance: `<path d="M3 21 14.5 9.5" ${S} stroke-width="3.6"/><path d="M11.8 7.2 21.8 2.2l-5 10z" ${F}/>`,
     bolt: ICON_PATHS.lightning,

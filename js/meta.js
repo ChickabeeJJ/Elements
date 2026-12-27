@@ -66,7 +66,7 @@ const Meta = (() => {
   // how a fallback opponent looks: usually the classic pale body, but often a shop colour
   // and sometimes a hat, like real players dress up (event exclusives only while that event runs)
   function rivalLook() {
-    const live = c => !c.event || Meta.winterLive();
+    const ev = Meta.liveEvent(), live = c => !c.event || !!(ev && ev.kind === c.event);
     const cols = COLOURS.filter(c => c.id !== 'snow' && live(c)), hats = HATS.filter(live);
     return {
       body: Math.random() < 0.45 && cols.length ? pick(cols).body : pick(BODIES),
@@ -177,6 +177,9 @@ const Meta = (() => {
     { type: 'evStages', text: q => `Clear ${q.n} Winterfest stage${q.n > 1 ? 's' : ''}` },
     { type: 'snowman', text: q => `Win ${q.n} Snowman Defence${q.n > 1 ? 's' : ''}` },
     { type: 'evKills', text: q => `Defeat ${q.n} Kramplings` },
+    { type: 'nyRuns', text: q => `Reach midnight in ${q.n} Midnight Rush${q.n > 1 ? 'es' : ''}` },
+    { type: 'nyScore', max: true, text: q => `Score ${q.n} in one Midnight Rush` },
+    { type: 'nyKills', text: q => `Defeat ${q.n} foes in Midnight Rush` },
   ];
   const POOL_BY_TYPE = Object.fromEntries(QUEST_POOL.concat(EVENT_ONLY).map(q => [q.type, q]));
   const DAILY_BONUS = 60;
@@ -218,6 +221,13 @@ const Meta = (() => {
     start: Date.UTC(y, 11, 1), end: Date.UTC(y + 1, 0, 1),
     tagline: 'Kramplings are loose in the snow. Grab the presents, defend the snowmen and take back Winterfest from Frostbeard.',
   });
+  // New Year comes back every year too, 1-31 January (UTC). Its element, Firework, is unlocked with
+  // the 12 Resolutions; Glitch returns to the token shop for the month.
+  for (let y = 2027; y <= thisYear + 1; y++) EVENTS.push({
+    id: 'newyear-' + y, kind: 'newyear', year: y, name: 'New Year ' + y, element: 'firework', rerun: 'glitch', color: '#ffd15c', deep: '#4b55d6',
+    start: Date.UTC(y, 0, 1), end: Date.UTC(y, 1, 1),
+    tagline: 'The clock has struck twelve. Keep your resolutions, survive the Midnight Rush and light up the sky.',
+  });
   const CACHE = { cost: 100, gems: 150 };
   // Event quests: three new ones every day (00:00 UTC), worth 100-120 tokens in total,
   // so an event element takes several days of play. Spare tokens go to the gem cache.
@@ -230,11 +240,15 @@ const Meta = (() => {
     { type: 'gifts', n: [8, 14] }, { type: 'evStages', n: [2, 3] }, { type: 'snowman', n: [1, 2] },
     { type: 'evKills', n: [20, 35] }, { type: 'ringouts', n: [8, 12] }, { type: 'combo', n: [8, 12], max: true },
   ];
+  const NEWYEAR_POOL = [
+    { type: 'nyRuns', n: [1, 2] }, { type: 'nyScore', n: [10, 16], max: true }, { type: 'nyKills', n: [20, 30] },
+    { type: 'kills', n: [35, 50] }, { type: 'ringouts', n: [8, 12] }, { type: 'stages', n: [2, 3] }, { type: 'combo', n: [8, 12], max: true },
+  ];
   function syncEventDaily() {
     const s = Save.data.event, t = today();
     if (s.day === t && Array.isArray(s.list) && s.list.length) return s.list;
     const ev = liveEvent();
-    const pool = ev && ev.kind === 'winterfest' ? WINTER_POOL : EVENT_POOL;
+    const pool = ev && ev.kind === 'winterfest' ? WINTER_POOL : ev && ev.kind === 'newyear' ? NEWYEAR_POOL : EVENT_POOL;
     const picks = pool.slice().sort(() => Math.random() - 0.5).slice(0, 3);
     const total = round5(rand(100, 120));
     const a = round5(total / 3), b = round5(total / 3);
@@ -252,6 +266,9 @@ const Meta = (() => {
     if (ev && s.id !== ev.id) { Object.assign(s, { cycle: 0, id: ev.id, tokens: 0, prog: {}, claimed: [], day: -1, list: [] }); Save.save(); }
     return ev;
   }
+  // an event's exclusive colours and hats that its tokens buy
+  const eventCosmetics = kind => COLOURS.filter(c => c.event === kind).map(c => ({ kind: 'colour', id: c.id, name: c.name, cost: c.tokens, owned: Cosmetics.ownsColour(c.id) }))
+    .concat(HATS.filter(h => h.event === kind && h.tokens).map(h => ({ kind: 'hat', id: h.id, name: h.name, cost: h.tokens, owned: Cosmetics.ownsHat(h.id) })));
   // null when no event is running
   function eventState() {
     const ev = syncEvent();
@@ -260,11 +277,14 @@ const Meta = (() => {
     const quests = syncEventDaily().map((q, i) => Object.assign({}, q, { i, done: q.prog >= q.n, text: questText(q) }));
     const base = { ev, tokens: s.tokens, quests, refresh: (today() + 1) * DAY, left: ev.end - Date.now(), upcoming: upcomingEvents(), cache: CACHE };
     if (ev.kind === 'winterfest') {
-      const shop = COLOURS.filter(c => c.event === 'winterfest').map(c => ({ kind: 'colour', id: c.id, name: c.name, cost: c.tokens, owned: Cosmetics.ownsColour(c.id) }))
-        .concat(HATS.filter(h => h.event === 'winterfest' && h.tokens).map(h => ({ kind: 'hat', id: h.id, name: h.name, cost: h.tokens, owned: Cosmetics.ownsHat(h.id) })));
+      const shop = eventCosmetics('winterfest');
       const cleared = WINTER_STAGES.filter(w => winterStars(w.i) > 0).length;
       const stars = WINTER_STAGES.reduce((t, w) => t + winterStars(w.i), 0);
       return Object.assign(base, { shop, chapter: { cleared, stars, total: WINTER_COUNT } });
+    }
+    if (ev.kind === 'newyear') {
+      const N = nyData();
+      return Object.assign(base, { shop: eventCosmetics('newyear'), rerun: { id: ev.rerun, cost: ELEMENT_BY_ID[ev.rerun].tokenPrice, owned: Save.elementOpen(ev.rerun) }, res: resolutions(), best: N.best, stars: N.stars });
     }
     return Object.assign(base, { owned: Save.elementOpen(ev.element), price: ELEMENT_BY_ID[ev.element].tokenPrice });
   }
@@ -275,10 +295,11 @@ const Meta = (() => {
     q.claimed = true; s.tokens += q.tokens; Save.save();
     return q.tokens;
   }
+  // the element the live event's tokens buy: its own, or the one returning for a rerun
   function buyEventElement() {
-    const ev = syncEvent();
-    if (!ev) return false;
-    const s = Save.data.event, el = ELEMENT_BY_ID[ev.element];
+    const ev = syncEvent(), el = ev && ELEMENT_BY_ID[ev.rerun || ev.element];
+    if (!el) return false;
+    const s = Save.data.event;
     if (Save.elementOpen(el.id) || s.tokens < el.tokenPrice) return false;
     s.tokens -= el.tokenPrice;
     Save.grantElement(el.id);
@@ -286,10 +307,10 @@ const Meta = (() => {
   }
   function buyEventCosmetic(kind, id) {
     const ev = syncEvent();
-    if (!ev || ev.kind !== 'winterfest') return false;
+    if (!ev) return false;
     const def = kind === 'hat' ? HAT_BY_ID[id] : COLOUR_BY_ID[id];
     const s = Save.data.event;
-    if (!def || def.event !== 'winterfest' || !def.tokens || (kind === 'hat' ? Cosmetics.ownsHat(id) : Cosmetics.ownsColour(id)) || s.tokens < def.tokens) return false;
+    if (!def || def.event !== ev.kind || !def.tokens || (kind === 'hat' ? Cosmetics.ownsHat(id) : Cosmetics.ownsColour(id)) || s.tokens < def.tokens) return false;
     s.tokens -= def.tokens;
     Cosmetics.grant(kind, id);
     return true;
@@ -306,9 +327,9 @@ const Meta = (() => {
     if (!e || !e.event) return null;
     if (id === 'santa') { const st = santaState(); return { name: "Santa's Sleigh", color: '#ff4d5e', start: st.start, end: st.end, live: st.live, upcoming: st.upcoming, santa: true }; }
     const now = Date.now();
-    const evs = EVENTS.filter(x => x.element === id);
+    const evs = EVENTS.filter(x => x.element === id || x.rerun === id);
     const ev = evs.find(x => now >= x.start && now < x.end) || evs.filter(x => x.start > now).sort((a, b) => a.start - b.start)[0] || evs[evs.length - 1];
-    return ev ? Object.assign({}, ev, { live: now >= ev.start && now < ev.end, upcoming: ev.start > now }) : null;
+    return ev ? Object.assign({}, ev, { ny: ev.kind === 'newyear', back: ev.rerun === id, live: now >= ev.start && now < ev.end, upcoming: ev.start > now }) : null;
   }
 
   /* -------------------------------------------------------- tracking */
@@ -322,6 +343,7 @@ const Meta = (() => {
       if (q.prog >= q.n) notify('QUEST COMPLETE · ' + questText(q).toUpperCase());
     }
     santaTrack(type, n);
+    resolutionTrack(type, n);
     const ev = syncEvent();
     if (!ev) return;
     for (const q of syncEventDaily()) {
@@ -390,7 +412,7 @@ const Meta = (() => {
     const d = dailyState(), e = eventState();
     return {
       daily: d.list.filter(q => q.done && !q.claimed).length + (d.bonusReady ? 1 : 0) + (streakState().ready ? 1 : 0),
-      event: e ? e.quests.filter(q => q.done && !q.claimed).length + (e.ev.kind === 'element' && !e.owned && e.tokens >= e.price ? 1 : 0) : 0,
+      event: e ? e.quests.filter(q => q.done && !q.claimed).length + (e.ev.kind === 'element' && !e.owned && e.tokens >= e.price ? 1 : 0) + (e.res && e.res.done && !e.res.owned ? 1 : 0) : 0,
     };
   }
 
@@ -437,9 +459,61 @@ const Meta = (() => {
     return true;
   }
 
+  /* -------------------------------------------- the 12 Resolutions: New Year's special quest (1-31 Jan, UTC)
+     Twelve quick tasks, all counted at once, one for each hour on the clock. All twelve unlock the
+     Firework element for good. They start fresh each January. */
+  const RESOLUTIONS = [
+    { type: 'kills', n: 10, text: 'Defeat 10 foes' }, { type: 'ringouts', n: 3, text: 'Ring out 3 foes' },
+    { type: 'combo', n: 5, max: true, text: 'Reach a 5× combo' }, { type: 'nyRuns', n: 1, text: 'Reach midnight in Midnight Rush' },
+    { type: 'stages', n: 1, text: 'Clear a campaign stage' }, { type: 'kills', n: 30, text: 'Defeat 30 foes' },
+    { type: 'gems', n: 60, text: 'Earn 60 gems in battle' }, { type: 'ringouts', n: 10, text: 'Ring out 10 foes' },
+    { type: 'nyScore', n: 10, max: true, text: 'Score 10 in Midnight Rush' }, { type: 'stages', n: 3, text: 'Clear 3 campaign stages' },
+    { type: 'combo', n: 9, max: true, text: 'Reach a 9× combo' }, { type: 'kills', n: 60, text: 'Defeat 60 foes' },
+  ];
+  const nyLive = () => { const e = liveEvent(); return e && e.kind === 'newyear' ? e : null; };
+  function nyData() {
+    const e = nyLive(), y = e ? e.year : 0, d = Save.data.newyear;
+    if (y && d.y !== y) { Object.assign(d, { y, prog: [], best: 0, stars: 0 }); Save.save(); }
+    return d;
+  }
+  function resolutions() {
+    const d = nyData();
+    const list = RESOLUTIONS.map((r, i) => ({ text: r.text, n: r.n, prog: Math.min(r.n, d.prog[i] || 0) }));
+    const kept = list.filter(r => r.prog >= r.n).length;
+    return { list, kept, total: list.length, done: kept === list.length, owned: (Save.data.owned || []).includes('firework') };
+  }
+  let resNote = 0;
+  function resolutionTrack(type, n) {
+    if (!nyLive() || (Save.data.owned || []).includes('firework')) return;
+    const d = nyData();
+    let hit = null;
+    RESOLUTIONS.forEach((r, i) => {
+      if (r.type !== type || (d.prog[i] || 0) >= r.n) return;
+      d.prog[i] = Math.min(r.n, r.max ? Math.max(d.prog[i] || 0, n) : (d.prog[i] || 0) + n);
+      if (d.prog[i] >= r.n) hit = r;
+    });
+    if (!hit) return;
+    const kept = RESOLUTIONS.filter((r, i) => (d.prog[i] || 0) >= r.n).length;
+    // several can land at once (a finished stage, a Midnight Rush): one message for all of them
+    clearTimeout(resNote);
+    resNote = setTimeout(() => notify(kept === RESOLUTIONS.length ? 'ALL 12 RESOLUTIONS KEPT · UNLOCK FIREWORK' : `RESOLUTION KEPT · ${kept}/12`), 60);
+  }
+  function claimFirework() {
+    const r = resolutions();
+    if (!nyLive() || r.owned || !r.done) return false;
+    Save.data.owned = (Save.data.owned || []).concat('firework'); Save.save();
+    return true;
+  }
+  // a finished Midnight Rush: keeps this year's best score and stars, returns what's new
+  function recordRush(score, stars) {
+    const d = nyData(), out = { best: score > d.best, prevStars: d.stars };
+    d.best = Math.max(d.best, score); d.stars = Math.max(d.stars, stars); Save.save();
+    return out;
+  }
+
   return {
     TIERS, EVENTS, tierOf, makeRival, findMatch, recordDuel, seasonOf, syncSeason, takeSeasonSummary,
-    track, claimDaily, claimBonus, dailyState, rerollDaily, takeStreak, streakState, eventState, claimEvent, buyEventElement, buyEventCosmetic, buyCache, elementEvent, liveEvent, santaState, claimSanta,
+    track, claimDaily, claimBonus, dailyState, rerollDaily, takeStreak, streakState, eventState, claimEvent, buyEventElement, buyEventCosmetic, buyCache, elementEvent, liveEvent, santaState, claimSanta, resolutions, claimFirework, recordRush, newYearLive: nyLive,
     winterLive: () => { const e = liveEvent(); return !!(e && e.kind === 'winterfest'); },
     claimable, fmtLeft, onNotify: cb => listeners.push(cb), questText,
   };

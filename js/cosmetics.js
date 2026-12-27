@@ -4,7 +4,7 @@
    - COLOURS: the hero's body colour (shade is derived)
    - HATS:    accessories worn on the head, drawn on the ragdoll in play
    - ITEMS:   one-run boosts, bought with gems and armed for the next run
-   Event exclusives (`event: 'winterfest'`) can't be bought with gems: they are
+   Event exclusives (`event: 'winterfest' | 'newyear'`) can't be bought with gems: they are
    earned in that event (chapter milestones, or its token shop).
    ========================================================================= */
 
@@ -26,6 +26,10 @@ const COLOURS = [
   { id: 'evergreen', name: 'Evergreen', body: '#2f9e62', event: 'winterfest', tokens: 160 },
   { id: 'gingerbread', name: 'Gingerbread', body: '#c47a43', event: 'winterfest', tokens: 200 },
   { id: 'frostbite', name: 'Frostbite', body: '#bff0ff', event: 'winterfest', tokens: 220, glow: '#7fe0ff' },
+  // New Year exclusives (Spark Shop)
+  { id: 'champagne', name: 'Champagne', body: '#f2d98c', event: 'newyear', tokens: 160 },
+  { id: 'confetti', name: 'Confetti Pink', body: '#ff6fae', event: 'newyear', tokens: 160 },
+  { id: 'midnight', name: 'Midnight', body: '#31408f', event: 'newyear', tokens: 220, glow: '#8fa2ff' },
 ];
 
 const HATS = [
@@ -43,6 +47,10 @@ const HATS = [
   { id: 'tophat', name: 'Frosty Top Hat', event: 'winterfest', how: 'Clear Winterfest stage 15' },
   { id: 'santa', name: 'Festive Hat', event: 'winterfest', how: 'Clear Winterfest stage 20' },
   { id: 'beanie', name: 'Pom Beanie', event: 'winterfest', tokens: 240 },
+  // New Year exclusives: two in the Spark Shop, one for a three-star Midnight Rush
+  { id: 'nyglasses', name: 'Year Glasses', event: 'newyear', tokens: 200 },
+  { id: 'nyrocket', name: 'Rocket Hat', event: 'newyear', tokens: 280 },
+  { id: 'nytopper', name: 'Midnight Topper', event: 'newyear', how: 'Earn 3 stars in Midnight Rush' },
 ];
 
 // one-run boosts: arm up to two, they are used up when the next stage, Endless run or
@@ -237,6 +245,53 @@ const Cosmetics = (() => {
         for (const a of [-0.55, 0.45]) { ctx.save(); ctx.translate(hx, hy); ctx.rotate(a * f); ctx.beginPath(); ctx.ellipse(hr * 0.26 * f, 0, hr * 0.3, hr * 0.12, 0, 0, TAU); ctx.fill(); ctx.restore(); }
         ctx.fillStyle = '#ff2f45';
         for (const [dx, dy] of [[0, 0], [hr * 0.15, -hr * 0.1], [-hr * 0.08, -hr * 0.14]]) { ctx.beginPath(); ctx.arc(hx + dx * f, hy + dy, hr * 0.1, 0, TAU); ctx.fill(); }
+        break;
+      }
+      case 'nyglasses': {
+        // party glasses whose frames spell the current year (always up to date)
+        const yr = String(new Date(Date.now()).getFullYear()), gy = y - hr * 0.08, w = hr * 2.35;
+        ctx.strokeStyle = '#8a5a12'; ctx.lineWidth = hr * 0.14;
+        ctx.beginPath(); ctx.moveTo(x - hr * 1.02, gy); ctx.lineTo(x + hr * 1.02, gy); ctx.stroke();
+        ctx.font = `900 ${hr * 1.02}px Rubik, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(20,24,58,0.82)'; ctx.beginPath(); ctx.roundRect(x - w * 0.47 + f * hr * 0.06, gy - hr * 0.34, w * 0.94, hr * 0.68, hr * 0.24); ctx.fill();
+        ctx.save(); ctx.translate(x + f * hr * 0.06, gy + hr * 0.05); ctx.scale(Math.min(1, w / Math.max(1, ctx.measureText(yr).width)), 1);
+        ctx.strokeStyle = '#8a5a12'; ctx.lineWidth = hr * 0.24; ctx.strokeText(yr, 0, 0);
+        ctx.fillStyle = shade(ctx, 0, -hr * 0.45, hr * 0.45, '#fff1b8', '#ffc233'); ctx.fillText(yr, 0, 0);
+        ctx.restore();
+        break;
+      }
+      case 'nyrocket': {
+        // a firework strapped on top, its fuse always fizzing
+        const by = top + hr * 0.12, rx = x + f * hr * 0.05, tilt = f * 0.12;
+        headband(ctx, x, top, hr, hr * 0.62, hr * 0.03, hr * 0.17, '#31408f');
+        ctx.save(); ctx.translate(rx, by); ctx.rotate(tilt);
+        ctx.fillStyle = '#c3344c'; for (const q of [-1, 1]) { ctx.beginPath(); ctx.moveTo(q * hr * 0.3, -hr * 0.62); ctx.lineTo(q * hr * 0.66, -hr * 0.06); ctx.lineTo(q * hr * 0.28, -hr * 0.1); ctx.closePath(); ctx.fill(); }
+        ctx.beginPath(); ctx.roundRect(-hr * 0.36, -hr * 1.3, hr * 0.72, hr * 1.36, hr * 0.12);
+        ctx.fillStyle = shade(ctx, 0, -hr * 1.3, 0, '#ff6b7f', '#d93652'); ctx.fill(); ctx.save(); ctx.clip();
+        ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = hr * 0.17; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(-hr * 0.5, -hr * 0.05 - k * hr * 0.42); ctx.lineTo(hr * 0.5, -hr * 0.35 - k * hr * 0.42); ctx.stroke(); }
+        ctx.fillStyle = 'rgba(0,0,0,0.14)'; ctx.fillRect(f > 0 ? -hr * 0.36 : hr * 0.12, -hr * 1.3, hr * 0.24, hr * 1.4); ctx.restore();
+        ctx.fillStyle = '#ffd34d'; ctx.beginPath(); ctx.moveTo(-hr * 0.46, -hr * 1.27); ctx.quadraticCurveTo(-hr * 0.1, -hr * 1.6, 0, -hr * 2.02); ctx.quadraticCurveTo(hr * 0.1, -hr * 1.6, hr * 0.46, -hr * 1.27); ctx.closePath(); ctx.fill();
+        const fx0 = -f * hr * 0.34, fy0 = -hr * 0.04, wob = Math.sin(time * 6) * hr * 0.06, ex = -f * hr * 0.86, ey = -hr * 0.34 + wob;
+        ctx.strokeStyle = '#d9c9a8'; ctx.lineWidth = hr * 0.09; ctx.beginPath(); ctx.moveTo(fx0, fy0); ctx.quadraticCurveTo(-f * hr * 0.74, hr * 0.12, ex, ey); ctx.stroke();
+        ctx.strokeStyle = '#fff3c0'; ctx.lineWidth = hr * 0.06;
+        for (let k = 0; k < 5; k++) { const a = k * 1.257 + time * 9, l = hr * (0.18 + 0.1 * Math.abs(Math.sin(time * 17 + k * 2))); ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex + Math.cos(a) * l, ey + Math.sin(a) * l); ctx.stroke(); }
+        ctx.fillStyle = '#ff9a3d'; ctx.beginPath(); ctx.arc(ex, ey, hr * 0.09, 0, TAU); ctx.fill();
+        ctx.restore();
+        break;
+      }
+      case 'nytopper': {
+        // midnight-blue silk, a gold band and a clock that stands at twelve
+        const by = top + hr * 0.3;
+        ctx.fillStyle = '#1a2260'; ctx.beginPath(); ctx.ellipse(x, by, hr * 1.44, hr * 0.27, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = shade(ctx, 0, by - hr * 1.6, by, '#3b4aa8', '#1c2566');
+        ctx.beginPath(); ctx.moveTo(x - hr * 0.76, by); ctx.lineTo(x - hr * 0.9, by - hr * 1.5); ctx.quadraticCurveTo(x, by - hr * 1.66, x + hr * 0.9, by - hr * 1.5); ctx.lineTo(x + hr * 0.76, by); ctx.quadraticCurveTo(x, by + hr * 0.16, x - hr * 0.76, by); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#4c5cc4'; ctx.beginPath(); ctx.ellipse(x, by - hr * 1.5, hr * 0.9, hr * 0.13, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#ffd15c'; ctx.beginPath(); ctx.moveTo(x - hr * 0.78, by - hr * 0.16); ctx.lineTo(x - hr * 0.8, by - hr * 0.42); ctx.quadraticCurveTo(x, by - hr * 0.3, x + hr * 0.8, by - hr * 0.42); ctx.lineTo(x + hr * 0.78, by - hr * 0.16); ctx.quadraticCurveTo(x, by - hr * 0.02, x - hr * 0.78, by - hr * 0.16); ctx.closePath(); ctx.fill();
+        const cx = x + f * hr * 0.3, cy = by - hr * 0.72;
+        ctx.fillStyle = '#ffd15c'; ctx.beginPath(); ctx.arc(cx, cy, hr * 0.4, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#fff8e6'; ctx.beginPath(); ctx.arc(cx, cy, hr * 0.3, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#241d47'; ctx.lineWidth = hr * 0.08; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - hr * 0.23); ctx.stroke();
+        ctx.lineWidth = hr * 0.06; ctx.strokeStyle = '#e2394b'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(time * TAU / 4) * hr * 0.2, cy - Math.cos(time * TAU / 4) * hr * 0.2); ctx.stroke();
         break;
       }
       case 'party': {
