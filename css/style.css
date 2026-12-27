@@ -3259,7 +3259,7 @@ body:not(.portrait) #codex .bar > .pill { justify-self: end; }
 .ny-sky { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ny .wfh-banner small, .ny .wfh-stats b.tk .ic, .ny .wfh-item .own, .ny .own { color: #ffdf94; }
 .ny .wfh-banner h3 { text-shadow: 0 2px 16px rgba(6, 8, 30, 0.8); }
-.wfh.ny .btn.primary.wfh-play { background: #ffd15c; color: #1c1636; }
+.wfh.ny .ny-foot .btn.primary { background: #ffd15c; color: #1c1636; }
 .ny-el { flex: 1 0 auto; display: flex; align-items: center; gap: 18px; padding: 0 18px; }
 .ny-dial { position: relative; flex: none; width: clamp(108px, 13vw, 164px); aspect-ratio: 1; display: grid; place-items: center; }
 .ny-dial svg { width: 100%; height: 100%; }
@@ -3327,7 +3327,6 @@ body.portrait .rail-card.event { flex-grow: 1.7; }
 .ny-shopgo small { font-weight: 800; font-size: max(10px, var(--tx)); letter-spacing: 0.1em; color: #ffdf94; }
 .ny-shopgo .tx b { font-weight: 900; font-size: 18px; line-height: 1.1; } .ny-shopgo em { font-style: normal; font-size: max(12px, var(--tx)); color: #cfd3ea; }
 .ny-shopgo .go { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; background: #ffd15c; color: #1c1636; clip-path: var(--cut-s); font-size: max(13px, var(--tx)); } .ny-shopgo .go .ic { width: 15px; height: 15px; } .ny-shopgo .go b { font-weight: 900; }
-.hub-tabs button.hidden { display: none; }
 .spk { height: 100%; }
 .sp-win { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; clip-path: var(--cut-l); --ocut: 16px; background: var(--panel); }
 .sp-view { position: relative; flex: 1 1 200px; min-height: 130px; overflow: hidden; }
@@ -3375,5 +3374,8 @@ body.portrait .sp-det { padding: 9px 14px 11px; gap: 6px; } body.portrait .sp-de
 .sp-deal small b, .sp-deal small b[data-until] { font-size: inherit; } .sp-deal small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp-el.on, .sp-tile.on, .sp-deal.on { box-shadow: inset 0 0 0 2px #ffd15c; }
 .spk .own { color: #9ff0b8; } .sp-tile.owned { background: #141d28; }
-@media (max-height: 560px) { .ny-shopgo { display: none; } }   /* the SHOP tab above is always in reach there */
+@media (max-height: 560px) { .ny-shopgo { display: none; } }    /* a SHOP button sits beside PLAY there instead */
 @media (max-width: 1000px) { .sp-deal small .nw { display: none; } }
+.ny-foot { display: flex; gap: 8px; } .ny-foot .btn { flex: 1; flex-direction: row; gap: 9px; min-height: inherit; font-size: inherit; } .ny-foot .btn .ic { width: 15px; height: 15px; } .ny-foot #nyShop2 { display: none; flex: 0 0 auto; padding: 0 16px; }
+@media (max-height: 560px) { .ny-foot #nyShop2 { display: inline-flex; } .ny-foot #nyPlay { padding: 0 8px; } }
+.sp-view .sp-back { position: absolute; left: 14px; top: clamp(44px, 17%, 64px); flex-direction: row; gap: 6px; z-index: 1; } .sp-back .ic { width: 13px; height: 13px; }

@@ -918,7 +918,7 @@ const UI = (() => {
     });
     on('#sdEquip', () => { Sfx.click(); Cosmetics.equip(kind, def ? id : null); renderShop(); });
     on('#sdUnequip', () => { Sfx.click(); Cosmetics.equip('hat', null); renderShop(); });
-    on('#sdEvent', () => { Sfx.click(); if (isNy && def.tokens) sparkPick(`${kind}:${id}`); openHub(isNy && (def.tokens || id === 'nyhalo') ? 'shop' : 'event'); });
+    on('#sdEvent', () => { Sfx.click(); if (isNy && def.tokens) sparkPick(`${kind}:${id}`); openHub('event', isNy && (def.tokens || id === 'nyhalo')); });
   }
 
   /* --------------------------------------------------------------- mods */
@@ -1408,18 +1408,17 @@ const UI = (() => {
   const tokRw = n => `<span class="rw tok">${ic('token')}${n}</span>`;
 
   let hubTab = 'event';
-  function openHub(tab) { if (tab) hubTab = tab; show('hub'); renderHub(); }
-  const hubHtml = () => hubTab === 'shop' ? sparkShopTab() : hubTab === 'event' ? eventTab() : hubTab === 'quests' ? questsTab() : ranksTab();
-  const hubDot = (tab, c) => tab === 'event' ? c.event : tab === 'shop' ? c.shop : c.daily;
+  // `shop`: open the Event tab on its shop (New Year's Spark Shop) instead of the event page
+  function openHub(tab, shop = false) { if (tab) hubTab = tab; spark.open = !!shop; show('hub'); renderHub(); }
+  const hubHtml = () => hubTab === 'event' ? (sparkOpen() ? sparkShopTab() : eventTab()) : hubTab === 'quests' ? questsTab() : ranksTab();
+  const hubDot = (tab, c) => tab === 'event' ? c.event : c.daily;
   function renderHub() {
     const c = Meta.claimable();
-    $('hubTabs').querySelector('[data-tab="shop"]').classList.toggle('hidden', !Meta.newYearLive());
-    if (hubTab === 'shop' && !Meta.newYearLive()) hubTab = 'event';
     $('hubTabs').querySelectorAll('button').forEach(b => {
       b.classList.toggle('active', b.dataset.tab === hubTab);
       const dot = b.querySelector('.dot');
       if (dot) dot.classList.toggle('hidden', !hubDot(b.dataset.tab, c));
-      b.onclick = () => { Sfx.click(); hubTab = b.dataset.tab; renderHub(); };
+      b.onclick = () => { Sfx.click(); hubTab = b.dataset.tab; spark.open = false; renderHub(); };
     });
     const body = $('hubBody');
     body.innerHTML = hubHtml();
@@ -1571,7 +1570,7 @@ const UI = (() => {
             <span class="pics">${hex(B.id)}${hex('firework')}${hatThumb('nyrocket', 40)}</span>
             <span class="tx"><small>EVENT SHOP</small><b>SPARK SHOP</b><em>${sh.coll.ready ? 'Your collection reward is ready' : sh.deal && !sh.deal.owned ? `Today: ${sh.deal.name} for ${sh.deal.cost}` : st.rerun.owned ? `${newIn} left to collect` : 'Glitch is back'}</em></span>
             <span class="go">${ic('shop')}<b>OPEN</b></span></button>
-          <button class="btn primary wfh-play" id="nyPlay">${ic('play')}<b>PLAY MIDNIGHT RUSH</b></button>
+          <div class="wfh-play ny-foot"><button class="btn primary" id="nyPlay">${ic('play')}<b>PLAY MIDNIGHT RUSH</b></button><button class="btn" id="nyShop2">${ic('shop')}<b>SHOP</b></button></div>
         </div>
       </div>
       <div class="hub-col">
@@ -1587,10 +1586,11 @@ const UI = (() => {
       </div>
     </div>`;
   }
-  /* ---------------- the Spark Shop: New Year's event shop, a tab of its own
+  /* ---------------- the Spark Shop: New Year's event shop, opened inside the Event tab
      A stall window shows whatever is selected (hats and colours are tried on together);
      the shelves beside it only select, and the one BUY button sits under the window. */
-  const spark = { sel: 'element:glitch', colour: null, hat: null, stage: null };
+  const sparkOpen = () => spark.open && !!Meta.newYearLive();
+  const spark = { open: false, sel: 'element:glitch', colour: null, hat: null, stage: null };
   function sparkItem(sh, key = spark.sel) {
     if (key === 'cache:gems') return { kind: 'cache', id: 'gems', name: 'Gem Cache', cost: sh.cache.cost };
     if (key === 'hat:' + sh.coll.hat) return { kind: 'hat', id: sh.coll.hat, name: HAT_BY_ID[sh.coll.hat].name, reward: true, owned: sh.coll.owned };
@@ -1635,6 +1635,7 @@ const UI = (() => {
     return `<div class="hub-grid event-tab wfh ny spk">
       <div class="hub-col sp-left"><div class="sp-win ol">
         <div class="sp-view"><canvas id="spStage" aria-label="Preview of the selected item"></canvas>
+          <button class="btn small sp-back" id="spBack">${ic('back')}<b>EVENT</b></button>
           <div class="sp-sign"><b>SPARK SHOP</b><small>CLOSES IN <span data-until="${sh.ev.end}">${Meta.fmtLeft(sh.ev.end - Date.now())}</span></small></div>
           <span class="sp-bal" data-part="spbal">${ic('spark')}<b>${fmt(sh.tokens)}</b></span></div>
         ${sparkDetail(sh)}</div></div>
@@ -1868,7 +1869,8 @@ const UI = (() => {
     on('#nyView', () => { Sfx.click(); codexSel = 'firework'; openCodex(); });
     on('#nyPreview', () => { Sfx.click(); previewFrom = 'hub'; openPreview(ELEMENT_BY_ID.firework); });
     on('#nyWatch', () => { Sfx.click(); const e = Meta.newYearLive(); if (e) NYCine.intro(e.year, () => {}); });
-    on('#nyShop', () => { Sfx.click(); hubTab = 'shop'; renderHub(); });
+    on('#nyShop, #nyShop2', () => { Sfx.click(); spark.open = true; renderHub(); });
+    on('#spBack', () => { Sfx.click(); spark.open = false; renderHub(); });
     bindSpark(body, on);
     on('[data-evq]', b => { const n = Meta.claimEvent(+b.dataset.evq); if (n) { Sfx.pickup(); toast(`YOU GOT ${n} ${tokenName()}`); softRefreshHub(); } });
     on('[data-swap]', b => { Sfx.click(); b.disabled = true; Platform.rewarded(ok => {
@@ -2737,8 +2739,9 @@ const UI = (() => {
     });
     document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => {
       Sfx.click();
+      if (b.closest('#hub') && hubTab === 'event' && sparkOpen()) { spark.open = false; renderHub(); return; }   // from the event's shop, back to the event
       if (b.closest('#forge') && returnTo === 'map') { returnTo = 'home'; openMap(Game.realmIdx); return; }
-      Game.idleScene(b.closest('#map') ? Game.realmIdx : 0);
+      if (b.closest('#map') && !Meta.newYearLive()) Game.idleScene(Game.realmIdx); else homeScene();
       show('home');
     });
     $('btnPause').addEventListener('pointerdown', e => { e.stopPropagation(); Sfx.click(); openPause(); });

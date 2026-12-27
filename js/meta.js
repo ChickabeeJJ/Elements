@@ -453,7 +453,7 @@ const Meta = (() => {
     const d = dailyState(), e = eventState();
     return {
       daily: d.list.filter(q => q.done && !q.claimed).length + (d.bonusReady ? 1 : 0) + (streakState().ready ? 1 : 0),
-      shop: (() => { const s = eventShop(); return s && s.coll.ready ? 1 : 0; })(), event: e ? e.quests.filter(q => q.done && !q.claimed).length + (e.ev.kind === 'element' && !e.owned && e.tokens >= e.price ? 1 : 0) + (e.res && e.res.done && !e.res.owned ? 1 : 0) : 0,
+      event: e ? (() => { const s = eventShop(); return s && s.coll.ready ? 1 : 0; })() + e.quests.filter(q => q.done && !q.claimed).length + (e.ev.kind === 'element' && !e.owned && e.tokens >= e.price ? 1 : 0) + (e.res && e.res.done && !e.res.owned ? 1 : 0) : 0,
     };
   }
 
