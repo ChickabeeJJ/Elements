@@ -88,24 +88,46 @@ const UI = (() => {
     $('homeForge').classList.toggle('hidden', !(cheapest <= Save.data.essence));
     $('homeLoadout').innerHTML = `<span class="lbl">YOUR ELEMENTS${Save.trial ? ` · <em class="trial-lbl">+ ${NAME(Save.trial)} TRIAL</em>` : ''}</span><div class="row">${(Save.trial ? [Save.trial] : []).concat(Save.loadout()).slice(0, 3).map(id => hex(id)).join('')}<button class="btn small" id="homeChange"><b>CHANGE</b></button></div>`;
     $('homeChange').onclick = () => { Sfx.ensure(); Sfx.click(); openLoadout(); };
-    refreshUser();
+    refreshUser(); refreshGemAd();
     setTimeout(() => { if (current === 'home' && !modalOpen() && !maybeEventIntro()) maybeSeasonSummary(); }, 400);
   }
 
   /* -------------------------------------------------------- banner ad */
-  // CrazyGames only. One 320x50 banner in a fixed spot that never moves: bottom-centre on
-  // computers, top-centre on phones and tablets. It is first requested when the Stages,
-  // Elements or Upgrades menu opens, then stays on every menu and pop-up (main menu,
-  // loadout, Event / Quests / Ranks, settings…), is refreshed by the SDK wrapper every 30 s
-  // and is cleared only when gameplay starts. While it shows, body.banner-on makes every
-  // menu and pop-up keep that strip free, so it never covers the game's UI.
-  const BANNER_MENUS = ['map', 'codex', 'forge'];
+  // CrazyGames only, one banner at a time and never during play. Two places:
+  //  - #cgSide, 300x250 beside a result card, when the window has the room for it
+  //  - #cgBanner, a strip on the menus (728x90 on big windows, 320x50 otherwise): at the bottom
+  //    on computers, at the top on touch devices. body.banner-on keeps that strip free on every
+  //    screen and pop-up, so it never covers the game's UI.
+  // Short windows need all their height, so there only the Stages, Shop and Upgrades menus carry it.
+  const LEADER = { width: 728, height: 90 }, STRIP = { width: 320, height: 50 }, BOX = { width: 300, height: 250 };
+  let resultOpen = false;
+  function bannerSpot() {
+    if (!Platform.bannersEnabled || !Save.data.tutorialDone || document.querySelector('#cine, .mm, #rotate:not(.hidden)')) return null;
+    const short = innerHeight < 480, ui = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui')) || 1;
+    if (resultOpen) {
+      const r = $('sheet').getBoundingClientRect(), room = innerWidth - r.right;
+      if (room >= BOX.width + 36 && innerHeight >= 420 && !Platform.bannerResting('cgSide')) return { id: 'cgSide', size: BOX, left: Math.round(r.right + (room - BOX.width) / 2) };
+      if (short) return null;
+    } else if (!current || document.body.classList.contains('previewing')) return null;
+    else if (short && !['map', 'codex', 'forge'].includes(current)) return null;
+    if (Platform.bannerResting('cgBanner')) return null;
+    const size = innerHeight >= 640 && innerWidth - 410 * ui >= LEADER.width + 24 ? LEADER : STRIP;
+    // computers' main menu: centred in the open space beside the menu column
+    const from = current === 'home' && !resultOpen && !document.body.classList.contains('touch') ? document.querySelector('.home-panel').getBoundingClientRect().right : 0;
+    return { id: 'cgBanner', size, left: Math.round(from + (innerWidth - from - size.width) / 2) };
+  }
   function syncBanner() {
-    const slot = $('cgBanner');
-    const want = !!(Platform.bannersEnabled && current && (BANNER_MENUS.includes(current) || Platform.bannerActive));
-    document.body.classList.toggle('banner-on', want);
-    slot.classList.toggle('hidden', !want);
-    if (want) Platform.showBanner('cgBanner');   // no-op while a banner already exists
+    const at = bannerSpot(), root = document.body;
+    root.classList.toggle('banner-on', !!at && at.id === 'cgBanner');
+    for (const id of ['cgBanner', 'cgSide']) {
+      const el = $(id), on = !!at && at.id === id;
+      el.classList.toggle('hidden', !on);
+      if (on) {
+        Object.assign(el.style, { left: at.left + 'px', width: at.size.width + 'px', height: at.size.height + 'px' });
+        if (id === 'cgBanner') root.style.setProperty('--ad-h', at.size.height + 'px');
+      }
+      Platform.setBanner(id, on ? at.size : null);
+    }
     fitScreen();
   }
 
@@ -140,8 +162,10 @@ const UI = (() => {
   const adTag = () => `<span class="rw-mark" title="Watch a video">${ic('video')}</span>`;
   const adBtn = (id, label, extra = '') => `<button class="btn rw-offer${extra}" id="${id}">${adTag()}<b>${label}</b></button>`;
 
-  // opt-in rewarded "+gems" when you are short, a few times a day
-  const GEM_AD = 60, GEM_AD_CAP = 5;
+  // opt-in rewarded gems, five a day and worth less each time (300 a day in all): offered on
+  // the main menu, and when something costs more than you have
+  const GEM_ADS = [100, 70, 50, 40, 40], GEM_AD_CAP = GEM_ADS.length;
+  const SPARK_AD = 25, SPARK_AD_CAP = 2;   // New Year: Sparks for an ad in the Spark Shop, per day
   const SHIELD_CAP = 3;            // Arena losses shielded by an ad, per day
   const FREE_ITEM_GAP = 4 * 3600 * 1000;   // a free item by ad every 4 hours
   function gemAdsLeft() {
@@ -149,13 +173,26 @@ const UI = (() => {
     if (a.day !== d) { a.day = d; a.n = 0; }
     return Math.max(0, GEM_AD_CAP - a.n);
   }
+  const nextGemAd = () => GEM_ADS[GEM_AD_CAP - gemAdsLeft()] || 0;
+  function sparkAdsLeft() {
+    const a = Save.data.ads, d = Math.floor(Date.now() / 86400000);
+    if (a.sparkDay !== d) { a.sparkDay = d; a.sparkN = 0; }
+    return Platform.rewardedAvailable ? Math.max(0, SPARK_AD_CAP - a.sparkN) : 0;
+  }
+  function refreshGemAd() {
+    const b = $('homeGems'), on = Platform.rewardedAvailable && Save.data.tutorialDone && gemAdsLeft() > 0;
+    b.classList.toggle('hidden', !on);
+    if (on) { b.querySelector('b').textContent = `+${nextGemAd()}`; b.onclick = () => { Sfx.ensure(); Sfx.click(); needGems(0, refreshGemAd); }; }
+  }
+  // short > 0: a purchase came up short; short === 0: opened from the main menu's gem button
   function needGems(short, after) {
-    Sfx.denied();
+    if (short) Sfx.denied();
     if (!Platform.rewardedAvailable || gemAdsLeft() <= 0) {
       toast(Platform.adBlock ? 'REWARDED ADS UNAVAILABLE · AD BLOCKER DETECTED' : `NEED ${short} MORE GEMS`);
       return;
     }
-    modal(`<h2>NEED ${short} MORE GEMS</h2>
+    const GEM_AD = nextGemAd();
+    modal(`<h2>${short ? `NEED ${short} MORE GEMS` : 'FREE GEMS'}</h2>
       <p class="tip">Watch a short ad for <b>+${GEM_AD} gems</b>. ${gemAdsLeft()} left today.</p>
       <div class="actions"><button class="btn" id="gaNo"><b>NOT NOW</b></button>${adBtn('gaYes', `+${GEM_AD} GEMS`)}</div>`, sh => {
       sh.querySelector('#gaNo').onclick = () => { Sfx.click(); closeModal(); };
@@ -337,7 +374,7 @@ const UI = (() => {
         ${unlock && !st ? `<span class="reward" title="Unlocks ${unlock.name}">${hex(unlock.id)}</span>` : ''}`;
       el.onclick = () => {
         if (!open) { Sfx.denied(); toast('CLEAR THE PREVIOUS STAGE FIRST'); return; }
-        Sfx.click(); const r = mapRealm; Platform.maybeMidgame(() => startStage(r, s), { grace: !boss, light: r === 0 });
+        Sfx.click(); const r = mapRealm; Platform.maybeMidgame(() => startStage(r, s));
       };
       grid.appendChild(el);
     }
@@ -1620,7 +1657,7 @@ const UI = (() => {
       <div class="sp-hd"><div><small>${kick}</small><h3>${it.name.toUpperCase()}</h3></div>${it.deal && !it.owned ? '<span class="sp-off">-30% TODAY</span>' : ''}</div>
       <p>${text}</p>
       <div class="sp-btns">${main}${el ? `<button class="btn" id="spTry">${ic('play')}<b>TRY IT</b></button>` : ''}</div>
-      <p class="sp-need">${!it.owned && !it.reward && short && !(it.id === 'firework' && sh.res.done) ? `${ic('spark')}${short} more Sparks, about ${days} day${days > 1 ? 's' : ''} of quests` : ''}</p>
+      <p class="sp-need">${!it.owned && !it.reward && short && !(it.id === 'firework' && sh.res.done) ? `${ic('spark')}${short} more Sparks, about ${days} day${days > 1 ? 's' : ''} of quests${sparkAdsLeft() ? adBtn('spAd', `+${SPARK_AD} SPARKS`, ' small') : ''}` : ''}</p>
     </div>`;
   }
   function sparkShopTab() {
@@ -1672,6 +1709,11 @@ const UI = (() => {
     on('[data-sp]', b => { Sfx.click(); sparkPick(b.dataset.sp); refreshSpark(); });
     const done = name => { Sfx.unlock(); spark.stage && spark.stage.cheer(); toast(name); refreshSpark(); };
     const equipEl = id => { const l = Save.loadout(); if (l.length >= 3) l.shift(); l.push(id); Save.setLoadout(l); applyAccentTheme(); };
+    on('#spAd', b => { Sfx.click(); b.disabled = true; Platform.rewarded(ok => {
+      if (!ok || !Meta.newYearLive()) { b.disabled = false; toast('AD UNAVAILABLE'); return; }
+      sparkAdsLeft(); Save.data.ads.sparkN++; Save.data.event.tokens += SPARK_AD; Save.save();
+      Sfx.pickup(); toast(`YOU GOT ${SPARK_AD} SPARKS`); if (sparkOpen() && current === 'hub') renderHub();
+    }); });
     on('#spBuy', () => {
       const sh = Meta.eventShop(); if (!sh) { renderHub(); return; }
       const it = sparkItem(sh);
@@ -1752,7 +1794,7 @@ const UI = (() => {
       ${resultActions('<button class="btn" id="rMenu"><b>EVENT</b></button>', `<button class="btn primary" id="rRetry"><b>${res.won ? 'PLAY AGAIN' : 'RETRY'}</b></button>`, offers)}`, sh => {
       bindAds(sh); drawHatThumbs(sh);
       sh.querySelector('#rMenu').onclick = toHub;
-      sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startRush(), { kind: 'retry' }); };
+      sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startRush()); };
       const wr = sh.querySelector('#rWear'); if (wr) wr.onclick = () => { Sfx.click(); Cosmetics.equip('hat', res.hat); wr.disabled = true; wr.querySelector('b').textContent = 'WORN'; };
     }, 'result');
   }
@@ -2008,7 +2050,7 @@ const UI = (() => {
 `, sh => {
       sh.querySelector('#mmBack').onclick = () => { Sfx.click(); mmToken++; closeModal(); if (current === 'home') refreshHome(); };
       sh.querySelector('#mmLo').onclick = () => { Sfx.click(); openLoadout(() => openArena()); };
-      sh.querySelector('#mmFind').onclick = e => { Sfx.click(); e.currentTarget.disabled = true; Platform.maybeMidgame(() => { if (modalOpen()) enterDuel(); }, { grace: true }); };
+      sh.querySelector('#mmFind').onclick = e => { Sfx.click(); e.currentTarget.disabled = true; Platform.maybeMidgame(() => { if (modalOpen()) enterDuel(); }); };
     }, 'arena');
   }
   // straight into the fight: the bars cover the switch and lift on round 1
@@ -2095,9 +2137,11 @@ const UI = (() => {
     if (keep) s.scrollTop = top;
     else { s.scrollTop = 0; s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; }
     onOpen && onOpen(s);
+    const was = resultOpen; resultOpen = cls === 'result';
+    if (was || resultOpen) syncBanner();
   }
 
-  function closeModal() { Drop.close(); $('modal').classList.add('hidden'); }
+  function closeModal() { Drop.close(); $('modal').classList.add('hidden'); if (resultOpen) { resultOpen = false; syncBanner(); } }
   const modalOpen = () => !$('modal').classList.contains('hidden');
 
   function openSettings(fromPause) {
@@ -2282,7 +2326,7 @@ const UI = (() => {
         ${resultActions('<button class="btn" id="rMenu"><b>HOME</b></button>', '<button class="btn primary" id="rAgain"><b>AGAIN</b></button>', offers)}`, s => {
         bindAds(s);
         s.querySelector('#rMenu').onclick = () => { Sfx.click(); closeModal(); homeScene(); show('home'); };
-        s.querySelector('#rAgain').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startEndless(), { kind: 'retry' }); };
+        s.querySelector('#rAgain').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startEndless()); };
       }, 'result');
       return;
     }
@@ -2309,10 +2353,10 @@ const UI = (() => {
           ? resultActions('<button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rRetry"><b>RETRY</b></button>', '<button class="btn primary" id="rNext"><b>NEXT</b></button>', offers)
           : resultActions('<button class="btn" id="rMenu"><b>MENU</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>', offers)}`, sh => {
         bindAds(sh);
-        sh.querySelector('#rMenu').onclick = boss ? () => Platform.maybeMidgame(toMenu, { kind: 'boss', light: r === 0 }) : toMenu;
-        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(r, s), { kind: boss ? 'boss' : 'retry', light: r === 0 }); };
+        sh.querySelector('#rMenu').onclick = toMenu;
+        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(r, s)); };
         const nb = sh.querySelector('#rNext');
-        if (nb) nb.onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(nextR, nextS), boss ? { kind: 'boss', light: r === 0 } : { grace: true, light: nextR === 0 }); };
+        if (nb) nb.onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(nextR, nextS)); };
       }, 'result');
     } else {
       modal(`
@@ -2326,7 +2370,7 @@ const UI = (() => {
         bindAds(sh);
         sh.querySelector('#rMenu').onclick = toMenu;
         sh.querySelector('#rForge').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(r); returnTo = 'map'; openForge(); };
-        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(r, s), { kind: 'retry', light: r === 0 }); };
+        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(r, s)); };
       }, 'result');
     }
   }
@@ -2342,10 +2386,10 @@ const UI = (() => {
       </div>
       ${resultActions(`<button class="btn" id="rMenu"><b>MENU</b></button>${editSrc ? '<button class="btn" id="rEdit"><b>EDIT MAP</b></button>' : ''}`, '<button class="btn primary" id="rRetry"><b>RETRY</b></button>', '')}`, sh => {
       sh.querySelector('#rMenu').onclick = toMenu;
-      sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); startMap(L ? L.map : Mods.list().find(m => m.id === res.custom.id), L && L.draft); };
+      sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); const go = () => startMap(L ? L.map : Mods.list().find(m => m.id === res.custom.id), L && L.draft); if (L && L.draft) go(); else Platform.maybeMidgame(go); };
       const e = sh.querySelector('#rEdit');
       if (e) e.onclick = () => {
-        Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); show('shop'); setShopTab('mods');
+        Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); show('codex'); setShopTab('mods');
         openMapMaker(JSON.parse(JSON.stringify(editSrc)));
       };
     }, 'result');
@@ -2724,7 +2768,7 @@ const UI = (() => {
     applyUiScale();
     loadKeyLayout();
     if (matchMedia('(pointer: coarse)').matches || /mobile|tablet/.test(Platform.device())) document.body.classList.add('touch');
-    $('btnPlay').onclick = () => { Sfx.ensure(); Sfx.click(); if (!Save.data.tutorialDone) { startTutorial(); return; } const [r, s] = Save.nextStage(); Platform.maybeMidgame(() => startStage(r, s), { grace: s !== STAGES_PER_REALM - 1, light: r === 0 }); };
+    $('btnPlay').onclick = () => { Sfx.ensure(); Sfx.click(); if (!Save.data.tutorialDone) { startTutorial(); return; } const [r, s] = Save.nextStage(); Platform.maybeMidgame(() => startStage(r, s)); };
     $('btnEndless').onclick = () => { Sfx.ensure(); Sfx.click(); Platform.maybeMidgame(() => startEndless()); };
     $('btnArena').onclick = () => { Sfx.ensure(); Sfx.click(); openArena(); };
     document.querySelectorAll('[data-hub]').forEach(b => b.onclick = () => { Sfx.ensure(); Sfx.click(); openHub(b.dataset.hub); });
@@ -2746,7 +2790,7 @@ const UI = (() => {
     });
     $('btnPause').addEventListener('pointerdown', e => { e.stopPropagation(); Sfx.click(); openPause(); });
     $('modal').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnRotateOk').onclick = () => { Sfx.click(); $('rotate').classList.add('hidden'); };
+    $('btnRotateOk').onclick = () => { Sfx.click(); $('rotate').classList.add('hidden'); syncBanner(); };
     $('rotate').onclick = e => { if (e.target === $('rotate')) $('btnRotateOk').click(); };
     bindTouch();
 
@@ -2821,6 +2865,11 @@ const UI = (() => {
     document.body.classList.add('ui-ready');   // starts the title's CSS slam-in together with TitleFx
     TitleFx.init();
     checkRotate();
+    // the first midgame ad waits until a new player has found their feet
+    Platform.setMidgameGate(() => Object.keys(Save.data.stars).length >= 3 || Save.data.stats.kills >= 60);
+    Platform.onBannerRest(syncBanner);
+    // cinematics and the map maker cover the whole window: no banner under them
+    new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes, ...m.removedNodes].some(n => n.id === 'cine' || (n.classList && n.classList.contains('mm'))))) syncBanner(); }).observe(document.body, { childList: true });
   }
 
   // menus and HUD scale up on large screens (1280x760 is the design size)
@@ -2873,7 +2922,7 @@ const UI = (() => {
         <p>Element Rag saves your progress (stars, gems, unlocked elements, upgrades and settings) so you can continue later. On CrazyGames it is stored with the CrazyGames SDK, linked to your CrazyGames account if you are logged in; elsewhere it stays in this browser.</p>
         <p>Quests, events and Arena trophies are part of that same save. There is no chat, and nothing about you is shown to other players.</p>
         <p>If the CrazyGames leaderboard is active and you are logged in, your Arena trophy count (one number) is sent to it and shown with your CrazyGames username. Nothing else is sent.</p>
-        <p>On CrazyGames the game shows ads served by CrazyGames: a short ad now and then before a match or stage and optional ads you can choose to watch for a bonus. The game itself does not ask for or collect any other personal information and has no purchases.</p>
+        <p>On CrazyGames the game shows ads served by CrazyGames: a short ad now and then before a match or stage, optional ads you can choose to watch for a bonus, and a banner on the menus and result screens. The game itself does not ask for or collect any other personal information and has no purchases.</p>
         <p>Playing on CrazyGames is covered by the CrazyGames <a href="https://www.crazygames.com/privacy-policy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="https://www.crazygames.com/terms-and-conditions" target="_blank" rel="noopener">Terms and Conditions</a>.</p>
       </div>
       <div class="actions"><button class="btn primary" id="prBack"><b>BACK</b></button></div>`, s => {
@@ -2904,9 +2953,9 @@ const UI = (() => {
           : resultActions('<button class="btn" id="rMenu"><b>MENU</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>', offers)}`, sh => {
         bindAds(sh); drawHatThumbs(sh);
         const afterBoss = w.mode === 'boss' && !res.tutorial;
-        sh.querySelector('#rMenu').onclick = afterBoss ? () => Platform.maybeMidgame(toWinterMap, { kind: 'boss' }) : toWinterMap;
-        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startWinter(i), { kind: afterBoss ? 'boss' : 'retry' }); };
-        const nb = sh.querySelector('#rNext'); if (nb) nb.onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startWinter(i + 1), afterBoss ? { kind: 'boss' } : undefined); };
+        sh.querySelector('#rMenu').onclick = toWinterMap;
+        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startWinter(i)); };
+        const nb = sh.querySelector('#rNext'); if (nb) nb.onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startWinter(i + 1)); };
         const wr = sh.querySelector('#rWear'); if (wr) wr.onclick = () => { Sfx.click(); Cosmetics.equip('hat', hat.id); wr.disabled = true; wr.querySelector('b').textContent = 'WORN'; };
       }, 'result');
     } else {
@@ -2920,7 +2969,7 @@ const UI = (() => {
         ${resultActions('<button class="btn" id="rMenu"><b>MENU</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>', offers)}`, sh => {
         bindAds(sh);
         sh.querySelector('#rMenu').onclick = toWinterMap;
-        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startWinter(i), { kind: 'retry' }); };
+        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startWinter(i)); };
       }, 'result');
     }
   }
@@ -2946,6 +2995,7 @@ const UI = (() => {
       rotateArmed = false;
       $('rotate').classList.remove('hidden');
     }
+    syncBanner();
   }
 
   return {
