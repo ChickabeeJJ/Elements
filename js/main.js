@@ -86,12 +86,15 @@
       if (t - lastErr > 2000) { lastErr = t; console.error(err); }
     }
   };
+  let skipped = false;
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     guard(Game.update, dt);
-    guard(Game.render);
+    // under a menu page, a cinematic or the map maker the scene hardly shows: draw every other frame
+    skipped = !skipped && UI.covered;
+    if (!skipped) guard(Game.render);
     guard(UI.tick);
   }
   requestAnimationFrame(frame);

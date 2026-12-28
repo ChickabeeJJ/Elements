@@ -43,8 +43,9 @@ const Game = (() => {
   /* ------------------------------------------------------------ setup */
   function init(cv) {
     canvas = cv;
-    ctx = canvas.getContext('2d');
+    ctx = canvas.getContext('2d', { alpha: false });   // it always fills the window: no blending with the page behind it
     resize();
+    Redraw.on(() => { tintCv = null; });
     idleScene(0);
   }
 

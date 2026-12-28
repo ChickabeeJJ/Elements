@@ -120,6 +120,7 @@ const MapMaker = (() => {
     bgKey = key;
     return bg;
   }
+  Redraw.on(() => { bg = null; bgKey = ''; });
   function loop() {
     raf = requestAnimationFrame(loop);
     if (!root) return;

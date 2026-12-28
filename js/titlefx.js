@@ -81,12 +81,21 @@ const TitleFx = (() => {
 
   function resize() {
     if (!cv) return;
+    boxes.length = 0; kUntil = 0; blank = false;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
   }
 
   // where a letter (or the tag) sits right now, without the spring offsets
+  // (measured at most a few times a second: reading it makes the browser lay the page out again)
+  const boxes = [];
   function box(i) {
+    const t = performance.now(), c = boxes[i];
+    if (c && c.until > t) return c;
+    const b = measureBox(i); b.until = t + (T < 0 ? 0 : 400);
+    return boxes[i] = b;
+  }
+  function measureBox(i) {
     const el = i < letters.length ? letters[i] : tag;
     const keep = [el.style.translate, el.style.rotate, el.style.scale];
     el.style.translate = el.style.rotate = el.style.scale = '';
@@ -94,7 +103,8 @@ const TitleFx = (() => {
     [el.style.translate, el.style.rotate, el.style.scale] = keep;
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, top: r.top, bottom: r.bottom, left: r.left, right: r.right };
   }
-  function measureK() { const r = letters[0].getBoundingClientRect(); k = (r.height / 62) || 1; }
+  let kUntil = 0;
+  function measureK() { const t = performance.now(); if (t < kUntil) return; kUntil = t + (T < 0 ? 0 : 400); const r = letters[0].getBoundingClientRect(); k = (r.height / 62) || 1; }
 
   /* --------------------------------------------------------- spawners */
   const P = o => parts.push(Object.assign({ t: 0, rot: 0, vr: 0, seed: Math.random() * 100 }, o));
@@ -382,7 +392,11 @@ const TitleFx = (() => {
     }
   }
 
+  let blank = false;   // nothing on screen and nothing to draw: leave the full-window canvas alone
   function draw() {
+    const none = !parts.length && !rings.length && !bolts.length && !rays.length && !flashes.length && !comet;
+    if (none && blank) return;
+    blank = none;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     ctx.globalAlpha = 1;

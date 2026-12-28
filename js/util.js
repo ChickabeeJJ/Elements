@@ -78,9 +78,34 @@ function mixHex(a, b, t) {
   return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
 }
 
+/* Pictures that are painted once and reused (sky, islands, glows, props) live in off-screen
+   canvases. When the browser resets the graphics card (driver restart, waking from sleep, too many
+   heavy tabs) those canvases come back blank and nothing tells the game, which left the menu and
+   the fights on black. Redraw notices the reset, throws every saved picture away, and each one is
+   painted again the next time it's needed.
+   Redraw.on(fn) registers a cache; `gen` goes up with every reset. */
+const Redraw = (() => {
+  const fns = [];
+  let gen = 0, timer = 0, hiddenAt = 0;
+  function now() {
+    timer = 0; gen++;
+    for (const fn of fns) { try { fn(); } catch (e) { console.error(e); } }
+    window.dispatchEvent(new Event('resize'));   // everything that sizes a canvas also repaints it
+  }
+  const soon = () => { clearTimeout(timer); timer = setTimeout(now, 60); };   // every canvas reports: act once
+  window.addEventListener('contextrestored', soon, true);
+  // browsers that don't report a reset: start fresh after a long time in the background
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt > 60000 && !('oncontextrestored' in window || 'oncontextrestored' in HTMLCanvasElement.prototype)) soon();
+  });
+  return { on(fn) { fns.push(fn); }, now, get gen() { return gen; } };
+})();
+
 /* pre-rendered radial glow sprites, cached per color */
 const Glow = (() => {
   const cache = new Map();
+  Redraw.on(() => cache.clear());
   function get(color) {
     let c = cache.get(color);
     if (c) return c;

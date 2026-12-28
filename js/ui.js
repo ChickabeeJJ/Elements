@@ -100,7 +100,7 @@ const UI = (() => {
   //    screen and pop-up, so it never covers the game's UI.
   // Short windows need all their height, so there only the Stages, Shop and Upgrades menus carry it.
   const LEADER = { width: 728, height: 90 }, STRIP = { width: 320, height: 50 }, BOX = { width: 300, height: 250 };
-  let resultOpen = false;
+  let resultOpen = false, overlayOpen = false;
   function bannerSpot() {
     if (!Platform.bannersEnabled || !Save.data.tutorialDone || document.querySelector('#cine, .mm, #rotate:not(.hidden)')) return null;
     const short = innerHeight < 480, ui = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui')) || 1;
@@ -2590,6 +2590,7 @@ const UI = (() => {
     });
   }
 
+  let tickOrbs = null;
   function tick() {
     if (current !== null) return;
     const h = Game.hud();
@@ -2598,7 +2599,7 @@ const UI = (() => {
     else if (!$('tut').classList.contains('hidden')) $('tut').classList.add('hidden');
     const set = (k, v, fn) => { if (hudCache[k] !== v) { hudCache[k] = v; fn(v); } };
     set('el', h.el + h.elIdx, () => refreshAbilities(h));
-    const orbs = [document.querySelector('.orb-main'), document.querySelector('.orb-p1'), document.querySelector('.orb-p2')];
+    const orbs = tickOrbs || (tickOrbs = [document.querySelector('.orb-main'), document.querySelector('.orb-p1'), document.querySelector('.orb-p2')]);
     h.moves.forEach((m, i) => {
       const p = m.left > 0 ? Math.round(m.left / m.full * 50) / 50 : 0;
       const num = i > 0 && m.left > 0.95 ? Math.ceil(m.left) : '';
@@ -2868,8 +2869,10 @@ const UI = (() => {
     // the first midgame ad waits until a new player has found their feet
     Platform.setMidgameGate(() => Object.keys(Save.data.stars).length >= 3 || Save.data.stats.kills >= 60);
     Platform.onBannerRest(syncBanner);
+    // still pictures on the open page are painted once too: paint them again after a graphics reset
+    Redraw.on(() => { if (document.body.classList.contains('previewing')) return; if (current === 'codex') setShopTab(shopTab); else if (current === 'hub') renderHub(); else if (current === 'map') renderMap(); });
     // cinematics and the map maker cover the whole window: no banner under them
-    new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes, ...m.removedNodes].some(n => n.id === 'cine' || (n.classList && n.classList.contains('mm'))))) syncBanner(); }).observe(document.body, { childList: true });
+    new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes, ...m.removedNodes].some(n => n.id === 'cine' || (n.classList && n.classList.contains('mm'))))) { overlayOpen = !!document.querySelector('#cine, .mm'); syncBanner(); } }).observe(document.body, { childList: true });
   }
 
   // menus and HUD scale up on large screens (1280x760 is the design size)
@@ -3001,5 +3004,6 @@ const UI = (() => {
   return {
     init, tick, show, openPause, resume, toast, checkRotate, applyUiScale, modalOpen, closeModal, startStage,
     get screen() { return current; },
+    get covered() { return overlayOpen || (current !== null && current !== 'home' && !document.body.classList.contains('previewing')); },
   };
 })();

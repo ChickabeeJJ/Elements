@@ -551,7 +551,7 @@ const NYCine = (() => {
    `get()` returns { kind, id, colour, hat, accent }. Returns { cheer() } for a purchase. */
 function sparkStage(cv, get) {
   const c = cv.getContext('2d'), show = new FireworkShow(), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let w = 0, h = 0, d = 1, bg = null, last = 0, t = 0, wait = 0.4, shot = 0, key = '', pop = 0;
+  let w = 0, h = 0, d = 1, bg = null, last = 0, t = 0, wait = 0.4, shot = 0, key = '', pop = 0, gen = Redraw.gen;
   const K = 0.42;
   const size = () => {
     w = cv.clientWidth || 400; h = cv.clientHeight || 240; d = Math.min(2, devicePixelRatio || 1);
@@ -593,7 +593,7 @@ function sparkStage(cv, get) {
     if (!cv.isConnected) return;
     requestAnimationFrame(frame);
     if (cv.offsetParent === null) return;
-    if (Math.abs(cv.clientWidth - w) > 1 || Math.abs(cv.clientHeight - h) > 1) size();
+    if (gen !== Redraw.gen || Math.abs(cv.clientWidth - w) > 1 || Math.abs(cv.clientHeight - h) > 1) { gen = Redraw.gen; size(); }
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; last = now; if (!still) t += dt;
     const o = get(), k2 = o.kind + o.id; if (k2 !== key) { key = k2; pop = 0; shot = 0.3; } pop = Math.min(1, pop + dt * 4.5);
     const fl = h * 0.9, cx = w / 2, el = o.kind === 'element' ? ELEMENT_BY_ID[o.id] : null, s = Math.min(w / 120, (fl - aw.low) / 152);

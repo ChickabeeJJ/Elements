@@ -745,6 +745,7 @@ function elementIcon(id, cls = '') {
 /* canvas copies of the emblems for things drawn in-world */
 const IconCanvas = (() => {
   const cache = new Map();
+  Redraw.on(() => cache.clear());
   function sprite(id, color) {
     const key = id + color;
     if (cache.has(key)) return cache.get(key);

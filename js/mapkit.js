@@ -184,6 +184,7 @@ const MapKit = (() => {
 
   // static props are drawn once into a small sprite (by type, size, colour and facing)
   const cache = new Map();
+  Redraw.on(() => { cache.clear(); previews.clear(); });
   function sprite(t, s, a, flip) {
     const key = t + '|' + s + '|' + a + '|' + flip;
     let cv = cache.get(key);

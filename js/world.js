@@ -86,14 +86,14 @@ class Island {
   // shaded right side and undersides, and a grass/crust cap. Islands never change shape,
   // so each one is drawn once into a sprite per realm.
   draw(ctx, realm) {
-    if (!this.sprite || this.spriteRealm !== realm.id) this.renderSprite(realm);
+    if (!this.sprite || this.spriteRealm !== realm.id || this.spriteGen !== Redraw.gen) this.renderSprite(realm);
     const P = Island.PAD;
     ctx.drawImage(this.sprite, this.x - this.w / 2 - P, this.y - P, this.w + P * 2, this.cells.rows.length * this.cells.t + P * 2);
   }
 
   renderSprite(realm) {
     const { n, t, rows } = this.cells, SS = 2, P = Island.PAD;
-    const cv = this.sprite || document.createElement('canvas');
+    const cv = this.spriteGen === Redraw.gen && this.sprite || document.createElement('canvas');
     cv.width = Math.ceil((this.w + P * 2) * SS); cv.height = Math.ceil((rows.length * t + P * 2) * SS);
     const g = cv.getContext('2d');
     g.setTransform(SS, 0, 0, SS, P * SS, P * SS);
@@ -124,7 +124,7 @@ class Island {
       }
       g.restore();
     });
-    this.sprite = cv; this.spriteRealm = realm.id;
+    this.sprite = cv; this.spriteRealm = realm.id; this.spriteGen = Redraw.gen;
   }
 
   static palette(realm) {
@@ -584,12 +584,13 @@ const DECOR = {
 DECOR.newyear = { full: (g, realm, x0, x1, y0, y1) => NewYearArt.backdrop(g, realm, x0, x1, y0, y1) };
 
 /* ------------------------------------------------------------------ backdrop */
+Redraw.on(() => { citadelCv = null; xmasCv = null; Backdrop.reset(); });
 const Backdrop = (() => {
   let canvas = null, key = '';
+  let kr = '', kx = 0, ky = 0, kw = 0, kh = 0, ks = 0;   // what the canvas shows, compared every frame without building a string
   function render(realm, view, pxScale) {
-    const k = realm.id + view.x0 + view.y0 + view.w + view.h + pxScale;
-    if (k === key && canvas) return canvas;
-    key = k;
+    if (canvas && key && realm.id === kr && view.x0 === kx && view.y0 === ky && view.w === kw && view.h === kh && pxScale === ks) return canvas;
+    key = 'set'; kr = realm.id; kx = view.x0; ky = view.y0; kw = view.w; kh = view.h; ks = pxScale;
     canvas = canvas || document.createElement('canvas');
     const cw = Math.max(1, Math.ceil(view.w * pxScale)), ch = Math.max(1, Math.ceil(view.h * pxScale));
     canvas.width = cw; canvas.height = ch;
@@ -776,7 +777,7 @@ const Backdrop = (() => {
     }
   }
 
-  return { render, drawSand, get sand() { return sand; }, invalidate() { key = ''; } };
+  return { render, drawSand, get sand() { return sand; }, invalidate() { key = ''; }, reset() { key = ''; canvas = null; } };
 })();
 
 /* --------------------------------------------------------------- ambience */
