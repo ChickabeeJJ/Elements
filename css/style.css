@@ -1945,28 +1945,18 @@ body.touch .sheet.result > .result-actions .act-main .btn.primary { order: -1; }
 }
 
 /* ---------------------------------------------------- CrazyGames banners
-   #cgBanner: a strip at the bottom on computers, at the top on touch devices. While it shows
-   (body.banner-on) every screen and pop-up keeps --ad-r free: the banner plus a 15px gap, so
-   no button is close enough to be hit by mistake. #cgSide: 300x250 beside a result card.
-   Position and size come from syncBanner in js/ui.js. */
-body { --ad-h: 50px; --ad-r: calc(var(--ad-h) + 21px); }
-.ad-slot { position: fixed; z-index: 40; bottom: calc(6px + var(--safe-b)); overflow: hidden; pointer-events: auto; }
-body.touch .ad-slot { top: calc(6px + var(--safe-t)); bottom: auto; }
-.ad-slot.side, body.touch .ad-slot.side { top: calc(50% - 125px); bottom: auto; }
-
-/* computers: keep the bottom strip free (the main menu's column sits beside it) */
+   #cgBanner: one 320x50 banner, fixed at the bottom centre of the window on every device. While
+   it shows (body.banner-on) every screen and pop-up keeps --ad-r free: the banner plus a 15px
+   gap, so no button is close enough to be hit by mistake. See syncBanner in js/ui.js. */
+body { --ad-r: 71px; }
+.ad-slot { position: fixed; z-index: 40; bottom: calc(6px + var(--safe-b)); left: calc(50% - 160px); width: 320px; height: 50px; overflow: hidden; pointer-events: auto; }
 /* a see-through border, not padding: a page that scrolls is cut off above the banner instead of sliding under it */
-body.banner-on .screen:not(#home) { background-origin: border-box; background-clip: border-box; }
-body.banner-on:not(.touch) .screen:not(#home) { border-bottom: calc(var(--ad-r) + var(--safe-b)) solid transparent; padding-bottom: 0; }
-body.banner-on:not(.touch) #home .live-rail { bottom: calc(var(--ad-r) / var(--ui) + var(--safe-b)); }
-body.banner-on:not(.touch) .modal { padding-bottom: calc(var(--ad-r) + var(--safe-b)); }
-body.banner-on:not(.touch) .modal .sheet { max-height: calc((100dvh - 10px - var(--ad-r) - var(--safe-t) - var(--safe-b)) / var(--ui)); }
-
-/* touch devices: keep the top strip free */
-body.banner-on.touch .screen:not(#home) { border-top: calc(var(--ad-r) + var(--safe-t)) solid transparent; padding-top: 0; }
-body.banner-on.touch #home .corner.tr { top: calc(var(--ad-r) / var(--ui) + var(--safe-t)); }
-body.banner-on.touch .modal { padding-top: calc(var(--ad-r) + var(--safe-t)); }
-body.banner-on.touch .modal .sheet { max-height: calc((100dvh - 10px - var(--ad-r) - var(--safe-t) - var(--safe-b)) / var(--ui)); }
+body.banner-on .screen:not(#home) { background-origin: border-box; background-clip: border-box; border-bottom: calc(var(--ad-r) + var(--safe-b)) solid transparent; padding-bottom: 0; }
+body.banner-on #home .live-rail { bottom: calc(var(--ad-r) / var(--ui) + var(--safe-b)); }
+body.banner-on #home .home-panel { padding-bottom: calc(var(--ad-r) / var(--ui) + var(--safe-b)); }
+body.portrait.banner-on #home .home-panel { padding-bottom: calc(var(--ad-r) + 70px + var(--safe-b)); }
+body.banner-on .modal { padding-bottom: calc(var(--ad-r) + var(--safe-b)); }
+body.banner-on .modal .sheet { max-height: calc((100dvh - 10px - var(--ad-r) - var(--safe-t) - var(--safe-b)) / var(--ui)); }
 
 /* menus that scale down a little to fit the frame instead of scrolling (see fitScreen) */
 #map > *, #forge > *, #hub > * { zoom: calc(var(--ui) * var(--fit, 1)); }
@@ -3230,6 +3220,15 @@ body:not(.portrait) #codex .bar > .pill { justify-self: end; }
   .event-tab.wfh .wfh-play { position: sticky; bottom: 0; z-index: 2; margin-top: auto; }
 }
 #hub:has(.event-tab) > .bar { width: 100%; }
+/* the Spark Shop does the same in tall windows: the preview and BUY always stay in view */
+@media (min-height: 901px) and (min-width: 701px) {
+  body:not(.portrait) #hub:has(.spk) { display: flex; flex-direction: column; overflow: hidden; }
+  body:not(.portrait) #hub:has(.spk) > * { flex: none; }
+  body:not(.portrait) #hub:has(.spk) #hubBody { flex: 1 1 0; min-height: 0; width: 100%; }
+  body:not(.portrait) .spk { align-items: stretch; grid-template-rows: minmax(0, 1fr); }
+  body:not(.portrait) .spk > .hub-col { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--ink-4) transparent; }
+  body:not(.portrait) .spk > .hub-col > * { flex: none; }
+}
 
 /* small windows: names wrap onto a second line instead of being cut off */
 .records small, .rk-stats small { letter-spacing: 0.02em; white-space: normal; line-height: 1.15; }
@@ -3388,6 +3387,5 @@ body.portrait .sp-det { padding: 9px 14px 11px; gap: 6px; } body.portrait .sp-de
 .sp-need .btn { margin-left: auto; } .sp-need:has(.btn) { display: flex; align-items: center; gap: 6px; }
 /* the event page with a banner under it: SHOP sits beside PLAY, as on short windows */
 @media (max-height: 800px) and (min-width: 701px) { body.banner-on .ny-shopgo { display: none; } body.banner-on .ny-foot #nyShop2 { display: inline-flex; } }
-body.portrait.banner-on #home .home-panel { padding-top: calc(var(--ad-r) + 62px + var(--safe-t)); }
 body.portrait #home .corner.tr { gap: 6px; } body.portrait .pill.gem-ad { position: absolute; right: 0; top: calc(100% + 104px); }
 @media (max-height: 430px) { .sp-det:has(#spAd) > p:not(.sp-need) { display: none; } }

@@ -93,41 +93,24 @@ const UI = (() => {
   }
 
   /* -------------------------------------------------------- banner ad */
-  // CrazyGames only, one banner at a time and never during play. Two places:
-  //  - #cgSide, 300x250 beside a result card, when the window has the room for it
-  //  - #cgBanner, a strip on the menus (728x90 on big windows, 320x50 otherwise): at the bottom
-  //    on computers, at the top on touch devices. body.banner-on keeps that strip free on every
-  //    screen and pop-up, so it never covers the game's UI.
+  // CrazyGames only, never during play. One 320x50 banner, always in the same place: the bottom
+  // centre of the window (placed in CSS), on menus and result cards alike, as their review asked.
+  // body.banner-on keeps that strip free on every screen and pop-up, so it never covers the UI.
   // Short windows need all their height, so there only the Stages, Shop and Upgrades menus carry it.
-  const LEADER = { width: 728, height: 90 }, STRIP = { width: 320, height: 50 }, BOX = { width: 300, height: 250 };
+  const BANNER = { width: 320, height: 50 };
   let resultOpen = false, overlayOpen = false;
-  function bannerSpot() {
-    if (!Platform.bannersEnabled || !Save.data.tutorialDone || document.querySelector('#cine, .mm, #rotate:not(.hidden)')) return null;
-    const short = innerHeight < 480, ui = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui')) || 1;
-    if (resultOpen) {
-      const r = $('sheet').getBoundingClientRect(), room = innerWidth - r.right;
-      if (room >= BOX.width + 36 && innerHeight >= 420 && !Platform.bannerResting('cgSide')) return { id: 'cgSide', size: BOX, left: Math.round(r.right + (room - BOX.width) / 2) };
-      if (short) return null;
-    } else if (!current || document.body.classList.contains('previewing')) return null;
-    else if (short && !['map', 'codex', 'forge'].includes(current)) return null;
-    if (Platform.bannerResting('cgBanner')) return null;
-    const size = innerHeight >= 640 && innerWidth - 410 * ui >= LEADER.width + 24 ? LEADER : STRIP;
-    // computers' main menu: centred in the open space beside the menu column
-    const from = current === 'home' && !resultOpen && !document.body.classList.contains('touch') ? document.querySelector('.home-panel').getBoundingClientRect().right : 0;
-    return { id: 'cgBanner', size, left: Math.round(from + (innerWidth - from - size.width) / 2) };
+  function bannerShown() {
+    if (!Platform.bannersEnabled || !Save.data.tutorialDone || Platform.bannerResting('cgBanner') || document.querySelector('#cine, .mm, #rotate:not(.hidden)')) return false;
+    const short = innerHeight < 480;
+    if (resultOpen) return !short;
+    if (!current || document.body.classList.contains('previewing')) return false;
+    return !short || ['map', 'codex', 'forge'].includes(current);
   }
   function syncBanner() {
-    const at = bannerSpot(), root = document.body;
-    root.classList.toggle('banner-on', !!at && at.id === 'cgBanner');
-    for (const id of ['cgBanner', 'cgSide']) {
-      const el = $(id), on = !!at && at.id === id;
-      el.classList.toggle('hidden', !on);
-      if (on) {
-        Object.assign(el.style, { left: at.left + 'px', width: at.size.width + 'px', height: at.size.height + 'px' });
-        if (id === 'cgBanner') root.style.setProperty('--ad-h', at.size.height + 'px');
-      }
-      Platform.setBanner(id, on ? at.size : null);
-    }
+    const on = bannerShown();
+    document.body.classList.toggle('banner-on', on);
+    $('cgBanner').classList.toggle('hidden', !on);
+    Platform.setBanner('cgBanner', on ? BANNER : null);
     fitScreen();
   }
 

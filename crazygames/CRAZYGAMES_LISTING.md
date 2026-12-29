@@ -76,7 +76,7 @@ The covers come from real gameplay. The only text on them is the game title, wit
 **Ads** (`ADS_ENABLED` in `js/platform.js`), tuned to earn without driving players off. No ad is requested off CrazyGames, so no rewards are handed out for free elsewhere, and rewarded buttons hide when an ad-blocker is detected.
 - Midgame: requested on Play, Endless, Arena FIGHT, picking a stage in Stages, and Next / Retry / Again. None is launched automatically. The SDK applies CrazyGames' frequency limits.
 - Rewarded, always opt-in: revive once per stage run; double gems on stage, Endless and Arena results; double the daily chest; daily gems on the main menu or when short (100, 70, 50, 40, 40); and +25 Sparks in the New Year shop (2 a day).
-- Banner: one at a time on menus and result screens, never in play. A 728x90 / 320x50 strip with its own reserved space, or 300x250 beside a result card, refreshed about every 30 s. `BANNERS_ENABLED = false` in `js/platform.js` turns them off.
+- Banner: one at a time on menus and result screens, never in play. Always 320x50, fixed at the bottom centre in its own reserved space, refreshed about every 30 s. `BANNERS_ENABLED = false` in `js/platform.js` turns them off.
 
 - `SDK.init()`, `environment`
 - `game.loadingStart` / `loadingStop` around boot
